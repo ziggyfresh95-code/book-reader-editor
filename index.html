@@ -257,7 +257,8 @@
       <div id="tab-notes" class="tabpanel">
         <div class="side-head">
           <b>Editorial notes</b><span class="grow"></span>
-          <button class="btn ghost small" id="exportNotes">Export</button>
+          <button class="btn ghost small" id="copyNotes" title="Copy notes for your editing assistant">📋 Copy for AI</button>
+          <button class="btn ghost small" id="exportNotes" title="Download notes as a Markdown file">Export</button>
           <button class="btn ghost small" id="clearNotes" title="Delete all notes">Clear</button>
         </div>
         <div class="side-body" id="notesList"><div class="empty-list">No notes yet. Hit <b>✋ Stop &amp; Note</b> while reading, or click any sentence.</div></div>
@@ -1040,17 +1041,44 @@
     });
     download('manuscript-edited.txt', out.trim()+'\n');
   }
+  function currentTitle(){ const c=state.currentId&&state.stories[state.currentId]; return (c&&c.title)||'this story'; }
+  // build an AI-ready change list an editing assistant can act on directly
+  function notesMarkdown(){
+    const label={general:'General',word:'Reword',dialogue:'Dialogue',continuity:'Continuity'};
+    let out='# Editorial notes for “'+currentTitle()+'”\n\n';
+    out+='These are change requests from the author, captured while listening to the manuscript. '
+       +'For each item, find the quoted line in the manuscript and make the requested change, '
+       +'preserving the author’s voice, rhythm, and intent. Make the smallest change that satisfies the note — '
+       +'do not rewrite surrounding text. For a **Reword** note, pick a fresh word that isn’t overused. '
+       +'For a **Continuity** note, also update the chapter it points to so the two scenes stay consistent. '
+       +'Show the author each change as old → new before finalizing.\n\n';
+    const items=state.notes.slice().reverse(); // oldest first = reading order
+    const byCh={};
+    items.forEach(n=>{ const c=(n.chapter!=null?n.chapter:'—'); (byCh[c]=byCh[c]||[]).push(n); });
+    let i=1;
+    Object.keys(byCh).forEach(c=>{
+      out+='## '+(state.chapters[c]?state.chapters[c].title:'General notes')+'\n\n';
+      byCh[c].forEach(n=>{
+        out+= i+'. **['+(label[n.type]||'Note')+']** '+(n.text||'').trim()+'\n';
+        if(n.quote) out+='   - Find this line: “'+n.quote+'”\n';
+        if(n.type==='continuity' && n.contChapter!=null && state.chapters[n.contChapter]) out+='   - Also update this chapter to match: “'+state.chapters[n.contChapter].title+'”\n';
+        out+='\n'; i++;
+      });
+    });
+    return out;
+  }
   function exportNotesFile(){
     if(!state.notes.length){ toast('No notes to export.'); return; }
-    let out='# Editorial Notes\n\n';
-    const byCh={};
-    state.notes.slice().reverse().forEach(n=>{ const c=n.chapter!=null?n.chapter:'—'; (byCh[c]=byCh[c]||[]).push(n); });
-    Object.keys(byCh).forEach(c=>{
-      out += '## '+(state.chapters[c]?state.chapters[c].title:'General')+'\n\n';
-      byCh[c].forEach(n=>{ out+='- ['+n.type+'] '+n.text + (n.quote?'\n    > "'+n.quote+'"':'') + (n.type==='continuity'&&n.contChapter!=null?'\n    → affects: '+(state.chapters[n.contChapter]?.title||'')+'':'') + '\n'; });
-      out+='\n';
-    });
-    download('editorial-notes.md', out);
+    const slug=currentTitle().replace(/[^\w]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'story';
+    download('notes-'+slug+'.md', notesMarkdown());
+  }
+  async function copyNotes(){
+    if(!state.notes.length){ toast('No notes to copy.'); return; }
+    const text=notesMarkdown();
+    try{ await navigator.clipboard.writeText(text); toast('Notes copied — paste them to your book’s assistant.'); return; }catch(e){}
+    const ta=el('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.focus(); ta.select();
+    try{ document.execCommand('copy'); toast('Notes copied.'); }catch(_){ toast('Couldn’t copy — use Export instead.'); }
+    ta.remove();
   }
   function download(name, text){ const b=new Blob([text],{type:'text/plain'}); const a=el('a'); a.href=URL.createObjectURL(b); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 
@@ -1243,6 +1271,7 @@
     $('#libVeil').addEventListener('click',(e)=>{ if(e.target.id==='libVeil') closeLib(); });
     $('#exportBtn').onclick=exportManuscript;
     $('#exportNotes').onclick=exportNotesFile;
+    $('#copyNotes').onclick=copyNotes;
     $('#clearNotes').onclick=()=>{ if(state.notes.length && confirm('Delete all notes? This cannot be undone.')){ state.notes=[]; save(); render(); } };
     const drop=$('#drop');
     ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hot');}));
