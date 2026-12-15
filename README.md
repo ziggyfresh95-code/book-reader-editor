@@ -16,6 +16,10 @@ installing, no servers, nothing to set up.
 
 ## What it does (Version 1)
 
+- **📚 Library + GitHub** — keep all your stories in one place. Open the **📚 Library** button:
+  - **Connect to GitHub** once with a read-only key, and every `.md`/`.txt` story across your repos shows up in a pick-list. Tap one to load it and listen — no copy-pasting. Use the filter box to find a title fast. *(Make a key at GitHub → Settings → Developer settings → Fine-grained tokens, with Contents: Read-only. It's stored only in your browser and you can revoke it anytime.)*
+  - Everything you've opened is also saved **on this device**, so you can switch between stories instantly.
+  - **Each story has its own notes.** Opening or pasting a different story no longer mixes up notes — every story keeps its own notebook, its own place, and its own edits.
 - **📖 Reads aloud** smoothly, a paragraph at a time (not choppy sentence-by-sentence). Pick a voice and speed; the smoothest voices your browser offers are marked ✨.
 - **🎭 A voice per character** — name your chapters `Chapter One: Riley` and the reader detects the POV character, reads the heading aloud, and switches to that character's voice. Assign voices in the **Voices** tab. Perfect for alternating-POV romance.
   - Characters are auto-detected from headings (tagged **in book**). Don't see one — e.g. a character whose chapters aren't loaded yet? Use **Add a character** to type their name and assign a voice anyway; it applies as soon as their chapters appear.

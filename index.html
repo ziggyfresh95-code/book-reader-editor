@@ -186,14 +186,31 @@
   .hint{font-size:12.5px; color:var(--soft); line-height:1.5}
   a{color:var(--accent)}
   .progress{font-size:12px; color:var(--soft); min-width:70px; text-align:center}
+  .story-title{font-size:13px; color:var(--soft); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .sheet.lib{max-width:640px}
+  .lib-head{display:flex; align-items:center; gap:8px; margin-bottom:4px}
+  .lib-head h3{margin:0}
+  .row{display:flex; align-items:center; gap:8px; margin:8px 0}
+  .lib-filter{width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--ink); font:inherit; margin:8px 0}
+  .lib-list{max-height:52vh; overflow:auto; margin-top:4px}
+  .lib-group{font-size:11px; letter-spacing:.4px; text-transform:uppercase; color:var(--soft); font-weight:700; margin:14px 0 6px}
+  .lib-sub{font-size:12px; color:var(--soft); margin:8px 0 4px; font-weight:600}
+  .lib-item{display:flex; align-items:center; gap:8px; padding:9px 11px; border:1px solid var(--line); border-radius:9px; margin-bottom:6px; background:var(--bg)}
+  .lib-item:hover{border-color:var(--accent)}
+  .lib-item.current{border-color:var(--good); box-shadow:inset 0 0 0 1px var(--good)}
+  .lib-item .nm{font-weight:600; font-size:14px; cursor:pointer}
+  .lib-item .meta{font-size:12px; color:var(--soft); cursor:pointer}
+  .lib-foot{margin-top:12px; display:flex; gap:8px}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <h1><span class="emoji">📖</span>Book Reader &amp; Editor</h1>
-    <button class="btn ghost small" id="loadBtn" title="Load or paste a manuscript">📂 Manuscript</button>
+    <button class="btn ghost small" id="libBtn" title="Your stories (GitHub + saved)">📚 Library</button>
+    <button class="btn ghost small" id="loadBtn" title="Paste or upload a story">📂 Paste</button>
     <button class="btn ghost small" id="exportBtn" title="Download your edited manuscript">⬇️ Export</button>
+    <span class="story-title" id="storyTitle"></span>
     <span class="grow"></span>
     <span class="progress" id="progress"></span>
     <button class="btn ghost small" id="themeBtn" title="Toggle light/dark">🌗</button>
@@ -323,6 +340,20 @@
   </div>
 </div>
 
+<!-- Library -->
+<div class="veil" id="libVeil">
+  <div class="sheet lib">
+    <div class="lib-head"><h3>📚 Library</h3><span class="grow"></span><button class="btn ghost small" id="libClose">Close</button></div>
+    <div id="libConnect"></div>
+    <input id="libFilter" class="lib-filter" placeholder="Filter by title or repo…" autocomplete="off" style="display:none">
+    <div id="libStatus" class="hint"></div>
+    <div id="libList" class="lib-list"></div>
+    <div class="lib-foot">
+      <button class="btn ghost small" id="libPaste">➕ Paste / upload a story</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -330,10 +361,10 @@
 (function(){
   const $ = s => document.querySelector(s);
   const el = (t,c,txt)=>{const e=document.createElement(t); if(c)e.className=c; if(txt!=null)e.textContent=txt; return e;};
-  const LS = { book:'bre_book', notes:'bre_notes', cfg:'bre_cfg' };
+  const LS = { book:'bre_book', notes:'bre_notes', cfg:'bre_cfg', stories:'bre_stories_v1', current:'bre_current' };
   const PARSER_VERSION = 2; // bump when parseManuscript changes so saved books auto-re-parse
   const state = {
-    chapters: [],      // {title, startSent, endSent}
+    chapters: [],      // {title, startSent, endSent}  — working copy of the current story
     sentences: [],     // {text, chapter, para}  flat
     raw: '',           // original manuscript text, so we can re-parse when the parser improves
     notes: [],         // {id, type, text, sentIndex, quote, chapter, contChapter, ts}
@@ -344,8 +375,70 @@
     rate: 1,
     editingSent: null,
     headingPending: false,
-    cfg: { apiKey:'', model:'claude-sonnet-5', voiceName:'', theme:'', cast:{}, characters:[], announceHeadings:true, enabledVoices:null }
+    stories: {},       // id -> {id, title, source, raw, chapters, sentences, notes, idx, pv, updated}
+    currentId: null,
+    cfg: { apiKey:'', model:'claude-sonnet-5', voiceName:'', theme:'', cast:{}, characters:[], announceHeadings:true, enabledVoices:null, githubToken:'', githubUser:'' }
   };
+
+  /* ---------- multi-story library ---------- */
+  function storyId(){ return 'local:'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+  function titleFromRaw(raw, fallback){
+    const line=(raw||'').split('\n').map(s=>s.trim()).find(s=>s.length);
+    return line ? (line.length>48?line.slice(0,48)+'…':line) : (fallback||'Untitled story');
+  }
+  // write the live working copy back into the current story record
+  function syncCurrent(){
+    if(!state.currentId) return;
+    const prev=state.stories[state.currentId]||{};
+    state.stories[state.currentId]={
+      id:state.currentId,
+      title: prev.title || titleFromRaw(state.raw),
+      source: prev.source || 'local',
+      raw:state.raw, chapters:state.chapters, sentences:state.sentences,
+      notes:state.notes, idx:state.idx, pv:PARSER_VERSION, updated:Date.now()
+    };
+  }
+  // make a story the active one (loads its text + notes into the working copy)
+  function activateStory(id, opts){
+    const s=state.stories[id]; if(!s) return;
+    if(synth) pause();
+    state.currentId=id;
+    state.raw=s.raw||''; state.chapters=s.chapters||[]; state.sentences=s.sentences||[];
+    state.notes=Array.isArray(s.notes)?s.notes:[];
+    state.idx=Math.min(s.idx||0, Math.max(0,(s.sentences||[]).length-1));
+    state.headingPending=true;
+    if(state.raw && s.pv!==PARSER_VERSION){
+      const p=parseManuscript(state.raw);
+      if(p.sentences.length){ state.chapters=p.chapters; state.sentences=p.sentences; s.chapters=p.chapters; s.sentences=p.sentences; s.pv=PARSER_VERSION; }
+    }
+    if(!(opts&&opts.silent)){ render(); save(); }
+  }
+  // create or replace a story from raw text, then make it active
+  function upsertStory(o){
+    syncCurrent(); // don't lose edits to the story we're leaving
+    const parsed=parseManuscript(o.raw);
+    const existing=state.stories[o.id];
+    state.stories[o.id]={
+      id:o.id,
+      title: o.title || (existing&&existing.title) || titleFromRaw(o.raw),
+      source: o.source || (existing&&existing.source) || 'local',
+      raw:o.raw, chapters:parsed.chapters, sentences:parsed.sentences,
+      notes: existing ? (existing.notes||[]) : [],
+      idx: existing ? Math.min(existing.idx||0, Math.max(0,parsed.sentences.length-1)) : 0,
+      pv:PARSER_VERSION, updated:Date.now()
+    };
+    activateStory(o.id);
+  }
+  function deleteStory(id){
+    delete state.stories[id];
+    if(state.currentId===id){
+      state.currentId=null;
+      const ids=Object.keys(state.stories).sort((a,b)=>(state.stories[b].updated||0)-(state.stories[a].updated||0));
+      if(ids.length) activateStory(ids[0]);
+      else { state.raw=''; state.chapters=[]; state.sentences=[]; state.notes=[]; state.idx=0; render(); }
+    }
+    save();
+  }
 
   // extract the POV character's first name from a chapter heading, e.g.
   // "Chapter One: Riley" -> "Riley", "Chapter Two: Desmond Revised: Deepseek" -> "Desmond"
@@ -366,24 +459,34 @@
   /* ---------- persistence ---------- */
   function save(){
     try{
-      localStorage.setItem(LS.book, JSON.stringify({chapters:state.chapters, sentences:state.sentences, raw:state.raw, pv:PARSER_VERSION}));
-      localStorage.setItem(LS.notes, JSON.stringify(state.notes));
+      syncCurrent();
+      localStorage.setItem(LS.stories, JSON.stringify(state.stories));
+      localStorage.setItem(LS.current, state.currentId||'');
       localStorage.setItem(LS.cfg, JSON.stringify(state.cfg));
     }catch(e){/* storage may be full or blocked */}
   }
   function load(){
     try{
-      const b = JSON.parse(localStorage.getItem(LS.book)||'null');
-      if(b && b.sentences && b.sentences.length){
-        state.chapters=b.chapters||[]; state.sentences=b.sentences; state.raw=b.raw||'';
-        // if the parser has improved since this book was saved, re-flow it from the original text
-        if(state.raw && b.pv!==PARSER_VERSION){
-          const p=parseManuscript(state.raw);
-          if(p.sentences.length){ state.chapters=p.chapters; state.sentences=p.sentences; }
+      const c = JSON.parse(localStorage.getItem(LS.cfg)||'null'); if(c) Object.assign(state.cfg, c);
+      const st = JSON.parse(localStorage.getItem(LS.stories)||'null');
+      if(st && typeof st==='object') state.stories=st;
+      // one-time migration from the old single-book format
+      if(!Object.keys(state.stories).length){
+        const b=JSON.parse(localStorage.getItem(LS.book)||'null');
+        if(b && b.sentences && b.sentences.length){
+          const id='local:legacy';
+          const n=JSON.parse(localStorage.getItem(LS.notes)||'[]');
+          state.stories[id]={id, title:titleFromRaw(b.raw,'My story'), source:'local', raw:b.raw||'',
+            chapters:b.chapters||[], sentences:b.sentences, notes:Array.isArray(n)?n:[], idx:0, pv:b.pv||1, updated:Date.now()};
+          localStorage.setItem(LS.current, id);
         }
       }
-      const n = JSON.parse(localStorage.getItem(LS.notes)||'[]'); if(Array.isArray(n)) state.notes=n;
-      const c = JSON.parse(localStorage.getItem(LS.cfg)||'null'); if(c) Object.assign(state.cfg, c);
+      let cur=localStorage.getItem(LS.current)||'';
+      if(!(cur && state.stories[cur])){
+        const ids=Object.keys(state.stories).sort((a,b)=>(state.stories[b].updated||0)-(state.stories[a].updated||0));
+        cur=ids[0]||'';
+      }
+      if(cur && state.stories[cur]) activateStory(cur, {silent:true});
     }catch(e){}
   }
 
@@ -493,6 +596,7 @@
     const total = state.sentences.length;
     $('#progress').textContent = total ? `${Math.min(state.idx+1,total)} / ${total}` : '';
     $('#noteCount').textContent = state.notes.length ? '('+state.notes.length+')' : '';
+    const st=$('#storyTitle'); if(st){ const cur=state.currentId&&state.stories[state.currentId]; st.textContent = cur? ('— '+(cur.title||'')) : ''; }
   }
 
   /* ---------- speech ---------- */
@@ -920,11 +1024,8 @@
   /* ---------- import / export ---------- */
   function useText(raw){
     if(!raw.trim()){ toast('Add some text first.'); return; }
-    const parsed = parseManuscript(raw);
-    state.raw = raw;
-    state.chapters = parsed.chapters; state.sentences = parsed.sentences; state.idx=0; state.headingPending=true;
-    save(); render();
-    toast(`Loaded ${state.chapters.length} chapter${state.chapters.length>1?'s':''}, ${state.sentences.length} sentences.`);
+    upsertStory({ id:storyId(), title:titleFromRaw(raw), source:'local', raw });
+    toast(`Loaded ${state.chapters.length} chapter${state.chapters.length!==1?'s':''}, ${state.sentences.length} sentences — fresh notes.`);
   }
   function exportManuscript(){
     let out='';
@@ -957,6 +1058,138 @@
 
   /* ---------- toast ---------- */
   let toastT; function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2200); }
+
+  /* ---------- library + GitHub ---------- */
+  let ghFiles=[]; // flat list of {repoFull, name, owner, branch, path, fileName}
+  function openLib(){ renderLib(); renderLibList(); $('#libVeil').classList.add('open');
+    if(state.cfg.githubToken && !ghFiles.length) ghLoadFiles(); }
+  function closeLib(){ $('#libVeil').classList.remove('open'); }
+  function showEmpty(){ $('#empty').style.display='grid'; $('#docInner').style.display='none'; $('#transport').style.display='none'; const p=$('#pasteArea'); if(p) p.value=''; }
+  function libStatus(msg, isErr){ const s=$('#libStatus'); if(!s) return; s.textContent=msg||''; s.style.color=isErr?'var(--warn)':'var(--soft)'; }
+
+  function ghHeaders(accept){
+    return { 'Authorization':'Bearer '+(state.cfg.githubToken||''), 'Accept':accept||'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28' };
+  }
+  async function ghJson(path){
+    const r=await fetch('https://api.github.com'+path,{headers:ghHeaders()});
+    if(r.status===401) throw new Error('Key rejected (401) — re-check or re-create it.');
+    if(r.status===403) throw new Error('Blocked (403) — rate limit, or the key lacks access to this repo.');
+    if(!r.ok) throw new Error('GitHub error '+r.status+'.');
+    return r.json();
+  }
+  async function ghRaw(path){
+    const r=await fetch('https://api.github.com'+path,{headers:ghHeaders('application/vnd.github.raw')});
+    if(!r.ok) throw new Error('GitHub error '+r.status+'.');
+    return r.text();
+  }
+  async function ghConnect(token){
+    token=(token||'').trim();
+    if(!token){ libStatus('Paste your key first.', true); return; }
+    state.cfg.githubToken=token; save(); libStatus('Connecting…');
+    try{
+      const me=await ghJson('/user');
+      state.cfg.githubUser=me.login||''; save();
+      renderLib(); libStatus('Connected. Scanning your repos…');
+      await ghLoadFiles();
+    }catch(e){ state.cfg.githubToken=''; state.cfg.githubUser=''; save(); renderLib(); libStatus(e.message, true); }
+  }
+  function ghDisconnect(){ state.cfg.githubToken=''; state.cfg.githubUser=''; ghFiles=[]; save(); renderLib(); renderLibList(); libStatus(''); }
+  async function ghLoadFiles(){
+    if(!state.cfg.githubToken) return;
+    libStatus('Finding your repositories…');
+    try{
+      const repos=await ghJson('/user/repos?per_page=100&affiliation=owner&sort=updated');
+      ghFiles=[]; let done=0; const total=repos.length; const queue=repos.slice();
+      async function worker(){
+        while(queue.length){
+          const repo=queue.shift();
+          try{
+            const tree=await ghJson('/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(repo.default_branch||'main')+'?recursive=1');
+            (tree.tree||[]).forEach(node=>{
+              if(node.type==='blob' && /\.(md|markdown|txt)$/i.test(node.path)){
+                ghFiles.push({repoFull:repo.full_name, name:repo.name, owner:(repo.owner&&repo.owner.login)||'', branch:repo.default_branch||'main', path:node.path, fileName:node.path.split('/').pop()});
+              }
+            });
+          }catch(e){/* skip a repo we can't read */}
+          done++; libStatus('Scanning '+done+'/'+total+' repositories…');
+        }
+      }
+      await Promise.all([worker(),worker(),worker(),worker()]);
+      ghFiles.sort((a,b)=> a.repoFull===b.repoFull ? a.path.localeCompare(b.path) : a.repoFull.localeCompare(b.repoFull));
+      libStatus(ghFiles.length ? ('Found '+ghFiles.length+' story file'+(ghFiles.length!==1?'s':'')+' across your repos.') : 'No .md or .txt files found in your repos.');
+      renderLibList();
+    }catch(e){ libStatus(e.message, true); }
+  }
+  async function loadGithubFile(item){
+    libStatus('Loading “'+item.fileName+'”…');
+    try{
+      const encPath=item.path.split('/').map(encodeURIComponent).join('/');
+      const text=await ghRaw('/repos/'+item.repoFull+'/contents/'+encPath+'?ref='+encodeURIComponent(item.branch));
+      const id='gh:'+item.repoFull+'@'+item.branch+':'+item.path;
+      const title=item.fileName.replace(/\.(md|markdown|txt)$/i,'')+' · '+item.name;
+      upsertStory({ id, title, source:'github', raw:text });
+      closeLib();
+      toast('Loaded “'+title+'”.');
+    }catch(e){ libStatus('Could not load that file: '+e.message, true); }
+  }
+
+  function renderLib(){
+    const box=$('#libConnect'); if(!box) return;
+    box.innerHTML='';
+    if(!state.cfg.githubToken){
+      box.appendChild(el('p','hint','Connect once and every story (.md or .txt) in your GitHub repos shows up below to pick from.'));
+      const f=el('label','field'); f.appendChild(el('span',null,'GitHub read-only key')); const inp=el('input'); inp.type='password'; inp.id='ghToken'; inp.placeholder='github_pat_… or ghp_…'; inp.autocomplete='off'; f.appendChild(inp); box.appendChild(f);
+      const row=el('div','row'); const b=el('button','btn primary small','Connect'); b.onclick=()=>ghConnect($('#ghToken').value); row.appendChild(b); box.appendChild(row);
+      const help=el('p','hint'); help.innerHTML='Make one at GitHub → <b>Settings → Developer settings → Fine-grained tokens</b>, with <b>Repository access</b> = your repos and <b>Contents: Read-only</b>. It’s stored only in this browser — revoke it anytime on GitHub.'; box.appendChild(help);
+      $('#libFilter').style.display='none';
+    } else {
+      const row=el('div','row');
+      row.appendChild(el('b',null,'Connected'+(state.cfg.githubUser?(' as '+state.cfg.githubUser):'')));
+      row.appendChild(el('span','grow'));
+      const rf=el('button','btn ghost small','Refresh'); rf.onclick=ghLoadFiles; row.appendChild(rf);
+      const dc=el('button','btn ghost small','Disconnect'); dc.onclick=ghDisconnect; row.appendChild(dc);
+      box.appendChild(row);
+      $('#libFilter').style.display='block';
+    }
+  }
+  function libItem(name, meta, isCurrent, onClick, onDelete){
+    const it=el('div','lib-item'+(isCurrent?' current':''));
+    const txt=el('div'); txt.appendChild(el('div','nm',name)); if(meta) txt.appendChild(el('div','meta',meta));
+    txt.style.flex='1'; txt.onclick=onClick; it.appendChild(txt);
+    if(onDelete){ const x=el('button','rm','×'); x.title='Remove from this device'; x.onclick=(e)=>{ e.stopPropagation(); onDelete(); }; it.appendChild(x); }
+    return it;
+  }
+  function renderLibList(){
+    const box=$('#libList'); if(!box) return;
+    const q=(($('#libFilter')&&$('#libFilter').value)||'').toLowerCase().trim();
+    box.innerHTML='';
+    // On this device
+    const ids=Object.keys(state.stories).sort((a,b)=>(state.stories[b].updated||0)-(state.stories[a].updated||0))
+      .filter(id=>{ const s=state.stories[id]; return !q || (s.title||'').toLowerCase().includes(q); });
+    if(ids.length){
+      box.appendChild(el('div','lib-group','On this device'));
+      ids.forEach(id=>{ const s=state.stories[id];
+        box.appendChild(libItem(s.title||'Untitled', (s.source==='github'?'from GitHub':'pasted')+' · '+(s.notes?s.notes.length:0)+' notes',
+          id===state.currentId, ()=>{ activateStory(id); closeLib(); toast('Switched to “'+(s.title||'story')+'”.'); },
+          ()=>{ if(confirm('Remove “'+(s.title||'this story')+'” from this device? (Your file in GitHub is untouched.)')){ deleteStory(id); renderLibList(); } }));
+      });
+    }
+    // From GitHub
+    if(state.cfg.githubToken){
+      const files=ghFiles.filter(f=> !q || f.fileName.toLowerCase().includes(q) || f.repoFull.toLowerCase().includes(q));
+      box.appendChild(el('div','lib-group','From GitHub'+(ghFiles.length?(' ('+files.length+')'):'')));
+      if(!ghFiles.length){ box.appendChild(el('div','cast-empty','Loading… or click Refresh.')); }
+      else if(!files.length){ box.appendChild(el('div','cast-empty','No files match your filter.')); }
+      else {
+        let lastRepo='';
+        files.forEach(f=>{
+          if(f.repoFull!==lastRepo){ lastRepo=f.repoFull; box.appendChild(el('div','lib-sub',f.repoFull)); }
+          box.appendChild(libItem(f.fileName, f.path.includes('/')?f.path:'', false, ()=>loadGithubFile(f)));
+        });
+      }
+    }
+    if(!box.children.length) box.appendChild(el('div','cast-empty','Nothing here yet — paste a story, or connect GitHub.'));
+  }
 
   /* ---------- theme ---------- */
   function applyTheme(){ if(state.cfg.theme) document.documentElement.setAttribute('data-theme', state.cfg.theme); else document.documentElement.removeAttribute('data-theme'); }
@@ -1001,7 +1234,13 @@
     $('#usePaste').onclick=()=>useText($('#pasteArea').value);
     $('#pickFile').onclick=()=>$('#fileInput').click();
     $('#fileInput').onchange=(e)=>{ if(e.target.files[0]) readFile(e.target.files[0]); };
-    $('#loadBtn').onclick=()=>{ if(confirm('Load a different manuscript? Your current text stays saved until you replace it.')){ $('#empty').style.display='grid'; $('#docInner').style.display='none'; $('#transport').style.display='none'; } };
+    $('#loadBtn').onclick=showEmpty;
+    // library
+    $('#libBtn').onclick=openLib;
+    $('#libClose').onclick=closeLib;
+    $('#libPaste').onclick=()=>{ closeLib(); showEmpty(); };
+    $('#libFilter').oninput=renderLibList;
+    $('#libVeil').addEventListener('click',(e)=>{ if(e.target.id==='libVeil') closeLib(); });
     $('#exportBtn').onclick=exportManuscript;
     $('#exportNotes').onclick=exportNotesFile;
     $('#clearNotes').onclick=()=>{ if(state.notes.length && confirm('Delete all notes? This cannot be undone.')){ state.notes=[]; save(); render(); } };
@@ -1027,8 +1266,9 @@
     // keyboard: space = play/pause when not editing/typing
     document.addEventListener('keydown',(e)=>{
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
-      if(e.code==='Space' && !typing && $('#veil').classList.contains('open')===false){ e.preventDefault(); togglePlay(); }
-      if(e.key==='Escape' && $('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); }
+      const anyModal = $('#veil').classList.contains('open') || $('#libVeil').classList.contains('open');
+      if(e.code==='Space' && !typing && !anyModal){ e.preventDefault(); togglePlay(); }
+      if(e.key==='Escape'){ if($('#libVeil').classList.contains('open')) closeLib(); else if($('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); } }
     });
   }
   function updateKeyState(){ $('#keyState').textContent = state.cfg.apiKey ? '  ✓ AI enabled' : '  AI is off'; }
