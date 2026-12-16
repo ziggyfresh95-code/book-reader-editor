@@ -29,7 +29,7 @@ installing, no servers, nothing to set up.
   - **Too many voices?** In the Voices tab, open **"Which voices to show"** and uncheck the ones you don't want — the menus then show only your picks. ("Show all" and "Only ✨" are quick shortcuts.)
 
 - **▶ Start anywhere** — click any **sentence** to begin reading there, or click a **chapter title** to start at that chapter (it reads the heading first). Clicking a sentence never re-reads the heading.
-- **📑 Contents + resume where you left off** — the reader remembers your place and scrolls back to it when you reopen. Tap **📑 Contents** for a chapter list and jump straight to the one you want to continue from.
+- **📑 Contents outline + resume where you left off** — a chapter list sits on the left (like a document outline in Docs/Word); it highlights the chapter you're in and follows along as it reads. Click any chapter to jump there. The reader also remembers your place and scrolls back to it when you reopen. The **📑 Contents** button hides/shows the outline.
 - **🖍️ Select a passage** — drag to highlight across several sentences (a whole paragraph if you like). A little bar pops up to **📝 Note**, **✍️ Edit**, or **✨ Ask AI** on the entire passage at once. A single click still just jumps there.
 - **✋ Stop & Note** — one button pauses the reading and opens a note box.
 - **🎙 Voice or typing** — dictate your note ("find a less overused word for
