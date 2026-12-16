@@ -8,7 +8,7 @@ Built for finishing that fifth mafia-romance book without wearing your eyes out.
 
 ## How to open it
 
-Double-click **`index.html`** — it opens in your web browser. That's it. No
+Double-click **`book-reader.html`** — it opens in your web browser. That's it. No
 installing, no servers, nothing to set up.
 
 > Use **Chrome** or **Edge** for the best experience (their built-in voices and
