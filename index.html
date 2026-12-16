@@ -363,7 +363,7 @@
   const $ = s => document.querySelector(s);
   const el = (t,c,txt)=>{const e=document.createElement(t); if(c)e.className=c; if(txt!=null)e.textContent=txt; return e;};
   const LS = { book:'bre_book', notes:'bre_notes', cfg:'bre_cfg', stories:'bre_stories_v1', current:'bre_current' };
-  const PARSER_VERSION = 2; // bump when parseManuscript changes so saved books auto-re-parse
+  const PARSER_VERSION = 3; // bump when parseManuscript changes so saved books auto-re-parse
   const state = {
     chapters: [],      // {title, startSent, endSent}  — working copy of the current story
     sentences: [],     // {text, chapter, para}  flat
@@ -491,6 +491,25 @@
     }catch(e){}
   }
 
+  // strip Markdown formatting so the narrator doesn't read "*", "_", backticks, etc.
+  // (your .md files use _italics_ and **bold** — those become plain words here)
+  function stripMd(s){
+    if(!s) return '';
+    let t=String(s);
+    t=t.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1');   // images -> alt text
+    t=t.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1');     // links  -> link text
+    t=t.replace(/`+([^`]*?)`+/g,'$1');             // `inline code` -> text
+    t=t.replace(/~~(.+?)~~/g,'$1');                 // ~~strikethrough~~ -> text
+    // paired bold/italic emphasis (** __ *** ___ * _); a couple of passes for nesting
+    for(let i=0;i<2;i++){
+      t=t.replace(/(\*\*\*|___|\*\*|__|\*|_)(?=\S)([\s\S]*?\S)\1/g,'$2');
+    }
+    // stray emphasis markers hugging a word (e.g. left behind when a sentence is split)
+    t=t.replace(/(^|[\s(\[{"“‘'])[*_]{1,3}(?=[^\s*_])/g,'$1');        // opening orphans
+    t=t.replace(/([^\s*_])[*_]{1,3}(?=[\s)\]}"”’'.,!?;:—–]|$)/g,'$1'); // closing orphans
+    return t.replace(/[ \t]{2,}/g,' ').trim();
+  }
+
   /* ---------- parsing ---------- */
   function parseManuscript(raw){
     const text = raw.replace(/\r\n?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
@@ -500,7 +519,8 @@
     const chapterRe = /^(#{1,3}\s+.+|chapter\s+[\w\d]+.*|prologue.*|epilogue.*|part\s+[\w\d]+.*)$/i;
 
     function ensureChapter(title){
-      curChapter = {title: title||'Untitled', povName: parsePOV(title), startSent: sentences.length, endSent: sentences.length};
+      const t = stripMd(title||'Untitled');
+      curChapter = {title: t, povName: parsePOV(t), startSent: sentences.length, endSent: sentences.length};
       chapters.push(curChapter);
     }
     // Each non-blank line is its own paragraph (this matches how Google Docs and most
@@ -509,7 +529,7 @@
     let paraIndex = 0;
     function addParagraph(lineText){
       if(!curChapter) ensureChapter('Chapter 1');
-      splitSentences(lineText).forEach(s=>{
+      splitSentences(stripMd(lineText)).forEach(s=>{
         sentences.push({text:s, chapter: chapters.length-1, para: paraIndex});
       });
       curChapter.endSent = sentences.length;
