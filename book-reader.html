@@ -208,6 +208,7 @@
   <header>
     <h1><span class="emoji">📖</span>Book Reader &amp; Editor</h1>
     <button class="btn ghost small" id="libBtn" title="Your stories (GitHub + saved)">📚 Library</button>
+    <button class="btn ghost small" id="tocBtn" title="Jump to a chapter">📑 Contents</button>
     <button class="btn ghost small" id="loadBtn" title="Paste or upload a story">📂 Paste</button>
     <button class="btn ghost small" id="exportBtn" title="Download your edited manuscript">⬇️ Export</button>
     <span class="story-title" id="storyTitle"></span>
@@ -338,6 +339,15 @@
       <button class="btn primary" id="saveNote">Save note</button>
     </div>
     <div class="ai-suggestions" id="aiWrap"></div>
+  </div>
+</div>
+
+<!-- Contents -->
+<div class="veil" id="tocVeil">
+  <div class="sheet">
+    <div class="lib-head"><h3>📑 Contents</h3><span class="grow"></span><button class="btn ghost small" id="tocClose">Close</button></div>
+    <p class="hint" style="margin:2px 0 6px">Tap a chapter to jump there, then press ▶ to continue.</p>
+    <div id="tocList" class="lib-list"></div>
   </div>
 </div>
 
@@ -785,14 +795,18 @@
       speakChunk();
     }
   }
+  // debounced save so the reading position persists without writing on every sentence
+  let posTimer=null, posT=null;
+  function saveSoon(){ clearTimeout(posT); posT=setTimeout(()=>{ try{ save(); }catch(e){} }, 700); }
   function play(){
     if(!state.sentences.length) return;
     if(!synth){ toast('This browser has no built-in speech. Try Chrome or Edge.'); return; }
     state.playing=true; $('#playBtn').textContent='⏸';
     clearWatch(); clearHlTimers(); try{ synth.cancel(); }catch(e){}
+    if(posTimer) clearInterval(posTimer); posTimer=setInterval(saveSoon, 12000);
     setTimeout(()=>{ if(state.playing) speakFromCurrent(); }, 80);
   }
-  function pause(){ state.playing=false; $('#playBtn').textContent='▶'; clearWatch(); clearHlTimers(); if(synth){ try{ synth.cancel(); }catch(e){} } }
+  function pause(){ state.playing=false; $('#playBtn').textContent='▶'; clearWatch(); clearHlTimers(); if(posTimer){ clearInterval(posTimer); posTimer=null; } if(synth){ try{ synth.cancel(); }catch(e){} } saveSoon(); }
   function stop(){ pause(); }
   function togglePlay(){ state.playing ? pause() : play(); }
   function restart(){ // re-speak from current position without the cancel race
@@ -801,12 +815,13 @@
     setTimeout(()=>{ if(state.playing) speakFromCurrent(); }, 80);
   }
   // click a sentence → start there, no heading
-  function goTo(i){ state.idx=Math.max(0,Math.min(i,state.sentences.length-1)); state.headingPending=false; highlight(); scrollToCurrent(); restart(); }
+  function goTo(i){ state.idx=Math.max(0,Math.min(i,state.sentences.length-1)); state.headingPending=false; highlight(); scrollToCurrent(); restart(); saveSoon(); }
   // click a chapter title → start at that chapter and read its heading
   function goToChapter(ci){
     const ch=state.chapters[ci]; if(!ch) return;
-    state.idx=ch.startSent; state.headingPending=true; highlightHeading(ci);
+    state.idx=ch.startSent; state.headingPending=true; highlightHeading(ci); updateProgress();
     if(state.playing) restart();
+    saveSoon();
   }
 
   // every character we might assign a voice to: those detected in headings + any added by hand
@@ -1107,6 +1122,27 @@
   /* ---------- toast ---------- */
   let toastT; function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2200); }
 
+  /* ---------- table of contents ---------- */
+  function openToc(){ renderToc(); $('#tocVeil').classList.add('open'); }
+  function closeToc(){ $('#tocVeil').classList.remove('open'); }
+  function renderToc(){
+    const box=$('#tocList'); if(!box) return; box.innerHTML='';
+    if(!state.chapters.length || !state.sentences.length){ box.appendChild(el('div','cast-empty','Load a story first.')); return; }
+    const curCh = state.sentences[state.idx] ? state.sentences[state.idx].chapter : 0;
+    state.chapters.forEach((ch,ci)=>{
+      const it=el('div','lib-item'+(ci===curCh?' current':''));
+      const t=el('div'); t.style.flex='1'; t.style.cursor='pointer';
+      t.appendChild(el('div','nm', ch.title || ('Chapter '+(ci+1))));
+      const lines=Math.max(0,(ch.endSent||0)-(ch.startSent||0));
+      t.appendChild(el('div','meta', (ci===curCh?'▶ you’re here · ':'') + lines + ' line'+(lines!==1?'s':'')));
+      t.onclick=()=>{ goToChapter(ci); closeToc(); scrollToCurrent(); toast('Jumped to “'+(ch.title||'chapter')+'”.'); };
+      it.appendChild(t);
+      box.appendChild(it);
+    });
+    // scroll the current chapter into view within the list
+    const cur=box.querySelector('.lib-item.current'); if(cur) cur.scrollIntoView({block:'center'});
+  }
+
   /* ---------- library + GitHub ---------- */
   let ghFiles=[]; // flat list of {repoFull, name, owner, branch, path, fileName}
   function openLib(){ renderLib(); renderLibList(); $('#libVeil').classList.add('open');
@@ -1289,6 +1325,13 @@
     $('#libPaste').onclick=()=>{ closeLib(); showEmpty(); };
     $('#libFilter').oninput=renderLibList;
     $('#libVeil').addEventListener('click',(e)=>{ if(e.target.id==='libVeil') closeLib(); });
+    // contents / table of contents
+    $('#tocBtn').onclick=openToc;
+    $('#tocClose').onclick=closeToc;
+    $('#tocVeil').addEventListener('click',(e)=>{ if(e.target.id==='tocVeil') closeToc(); });
+    // save reading position when leaving or hiding the tab
+    window.addEventListener('beforeunload', ()=>{ try{ save(); }catch(e){} });
+    document.addEventListener('visibilitychange', ()=>{ if(document.hidden){ try{ save(); }catch(e){} } });
     $('#exportBtn').onclick=exportManuscript;
     $('#exportNotes').onclick=exportNotesFile;
     $('#copyNotes').onclick=copyNotes;
@@ -1315,9 +1358,9 @@
     // keyboard: space = play/pause when not editing/typing
     document.addEventListener('keydown',(e)=>{
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
-      const anyModal = $('#veil').classList.contains('open') || $('#libVeil').classList.contains('open');
+      const anyModal = $('#veil').classList.contains('open') || $('#libVeil').classList.contains('open') || $('#tocVeil').classList.contains('open');
       if(e.code==='Space' && !typing && !anyModal){ e.preventDefault(); togglePlay(); }
-      if(e.key==='Escape'){ if($('#libVeil').classList.contains('open')) closeLib(); else if($('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); } }
+      if(e.key==='Escape'){ if($('#tocVeil').classList.contains('open')) closeToc(); else if($('#libVeil').classList.contains('open')) closeLib(); else if($('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); } }
     });
   }
   function updateKeyState(){ $('#keyState').textContent = state.cfg.apiKey ? '  ✓ AI enabled' : '  AI is off'; }
@@ -1330,6 +1373,8 @@
   $('#rate').value=state.rate; $('#rateVal').textContent='1.0×';
   render();
   if(state.raw) save(); // persist any startup re-parse (and the current parser version)
+  // resume: scroll back to where the reader left off
+  if(state.idx>0){ setTimeout(()=>{ try{ scrollToCurrent(); }catch(e){} }, 150); }
 })();
 </script>
 </body>

@@ -29,6 +29,7 @@ installing, no servers, nothing to set up.
   - **Too many voices?** In the Voices tab, open **"Which voices to show"** and uncheck the ones you don't want — the menus then show only your picks. ("Show all" and "Only ✨" are quick shortcuts.)
 
 - **▶ Start anywhere** — click any **sentence** to begin reading there, or click a **chapter title** to start at that chapter (it reads the heading first). Clicking a sentence never re-reads the heading.
+- **📑 Contents + resume where you left off** — the reader remembers your place and scrolls back to it when you reopen. Tap **📑 Contents** for a chapter list and jump straight to the one you want to continue from.
 - **✋ Stop & Note** — one button pauses the reading and opens a note box.
 - **🎙 Voice or typing** — dictate your note ("find a less overused word for
   *shivered*", "make this line wittier") or type it.
