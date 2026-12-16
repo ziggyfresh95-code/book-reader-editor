@@ -201,6 +201,9 @@
   .lib-item .nm{font-weight:600; font-size:14px; cursor:pointer}
   .lib-item .meta{font-size:12px; color:var(--soft); cursor:pointer}
   .lib-foot{margin-top:12px; display:flex; gap:8px}
+  .sel-bar{position:fixed; z-index:60; display:flex; gap:6px; align-items:center; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow)}
+  .sel-bar[hidden]{display:none}
+  #docInner ::selection{background:var(--hl); color:var(--ink)}
 </style>
 </head>
 <body>
@@ -335,11 +338,30 @@
       <button class="mic" id="micBtn" title="Dictate (speak your note)">🎙</button>
       <span class="hint" id="micHint">Tap the mic to dictate.</span>
       <span class="grow"></span>
+      <button class="btn" id="composerAi" title="Get AI rewrites for this line/passage" style="display:none">✨ AI rewrite</button>
       <button class="btn ghost" id="cancelNote">Cancel</button>
       <button class="btn primary" id="saveNote">Save note</button>
     </div>
     <div class="ai-suggestions" id="aiWrap"></div>
   </div>
+</div>
+
+<!-- Edit passage -->
+<div class="veil" id="editVeil">
+  <div class="sheet">
+    <div class="lib-head"><h3>✍️ Edit passage</h3><span class="grow"></span><button class="btn ghost small" id="editCancel">Cancel</button></div>
+    <p class="hint">Rewrite the highlighted lines. They’ll be re-split into sentences when you save.</p>
+    <textarea class="note-input" id="editArea" style="min-height:170px"></textarea>
+    <div class="foot"><span class="grow"></span><button class="btn primary" id="editSave">Save changes</button></div>
+  </div>
+</div>
+
+<!-- Selection action bar -->
+<div id="selBar" class="sel-bar" hidden>
+  <button class="btn small" data-act="note">📝 Note</button>
+  <button class="btn small" data-act="edit">✍️ Edit</button>
+  <button class="btn small" data-act="ai" id="selAi">✨ Ask AI</button>
+  <button class="btn ghost small" data-act="cancel" title="Dismiss">✕</button>
 </div>
 
 <!-- Contents -->
@@ -582,6 +604,7 @@
 
   /* ---------- render ---------- */
   function render(){
+    try{ hideSelBar(); }catch(e){}
     const inner = $('#docInner');
     inner.innerHTML='';
     if(!state.sentences.length){ $('#empty').style.display='grid'; inner.style.display='none'; $('#transport').style.display='none'; updateProgress(); return; }
@@ -609,7 +632,36 @@
     updateProgress();
   }
 
-  function hasNote(i){ return state.notes.some(n=>n.sentIndex===i); }
+  function hasNote(i){ return state.notes.some(n=> n.sentIndex!=null && i>=n.sentIndex && i<=(n.sentEnd!=null?n.sentEnd:n.sentIndex)); }
+  function truncate(s,n){ s=String(s||''); return s.length>n ? s.slice(0,n-1)+'…' : s; }
+  function passageText(a,b){ b=(b==null?a:b); const t=[]; for(let i=a;i<=b && i<state.sentences.length;i++){ if(state.sentences[i]) t.push(state.sentences[i].text); } return t.join(' '); }
+  // keep a selected range inside a single chapter (paragraphs never cross chapters)
+  function clampRangeToChapter(a,b){
+    a=Math.max(0,Math.min(a,state.sentences.length-1));
+    b=(b==null?a:Math.max(a,Math.min(b,state.sentences.length-1)));
+    const ch=state.sentences[a].chapter;
+    while(b>a && state.sentences[b].chapter!==ch) b--;
+    return [a,b];
+  }
+  // replace sentences a..b (one chapter) with the sentences parsed from newText; fix chapter bounds + note anchors
+  function replaceRange(a,b,newText){
+    [a,b]=clampRangeToChapter(a,b);
+    const base=state.sentences[a]; if(!base) return;
+    let fresh=splitSentences(stripMd(newText)).map(t=>({text:t, chapter:base.chapter, para:base.para}));
+    if(!fresh.length){ const t=stripMd(newText).trim(); if(t) fresh=[{text:t, chapter:base.chapter, para:base.para}]; }
+    const removed=b-a+1, delta=fresh.length-removed;
+    state.sentences.splice(a, removed, ...fresh);
+    state.chapters.forEach(ch=>{ if(ch.startSent>b) ch.startSent+=delta; if(ch.endSent>b) ch.endSent+=delta; });
+    // the chapter that contained the range: its endSent was > b, handled above
+    state.notes.forEach(n=>{
+      if(n.sentIndex==null) return;
+      const ns=n.sentIndex, ne=(n.sentEnd!=null?n.sentEnd:n.sentIndex);
+      if(ns>b){ n.sentIndex+=delta; if(n.sentEnd!=null) n.sentEnd+=delta; }
+      else if(ne>=a){ n.sentIndex=a; n.sentEnd=(fresh.length>1? a+fresh.length-1 : undefined); } // overlapped the edit → re-anchor to new text
+    });
+    state.idx=Math.max(0,Math.min(a, state.sentences.length-1)); state.headingPending=false;
+    save(); render();
+  }
 
   function highlight(){
     document.querySelectorAll('.sent.speaking,.para.para-active,.chapter-title.speaking')
@@ -890,17 +942,19 @@
   }
 
   /* ---------- notes ---------- */
-  let composing = { sentIndex:null, type:'general' };
-  function openComposer(sentIndex){
-    composing.sentIndex = sentIndex; composing.type='general';
+  let composing = { sentStart:null, sentEnd:null, type:'general' };
+  function openComposer(a, b){
+    if(a!=null){ const r=clampRangeToChapter(a, b==null?a:b); a=r[0]; b=(r[1]>r[0]?r[1]:null); } else b=null;
+    composing.sentStart=a; composing.sentEnd=b; composing.type='general';
     const wasPlaying = state.playing; if(wasPlaying) pause();
     composing.wasPlaying = wasPlaying;
-    $('#sheetTitle').textContent = sentIndex!=null ? 'Note on this line' : 'General note';
-    $('#sheetCtx').textContent = sentIndex!=null ? '“'+state.sentences[sentIndex].text+'”' : 'A note not tied to a specific line.';
-    $('#sheetCtx').style.display = sentIndex!=null ? 'block':'block';
+    const isRange = (a!=null && b!=null);
+    $('#sheetTitle').textContent = a==null ? 'General note' : (isRange ? 'Note on this passage' : 'Note on this line');
+    $('#sheetCtx').textContent = a==null ? 'A note not tied to a specific line.' : ('“'+truncate(passageText(a,b),240)+'”');
     document.querySelectorAll('.type-chip').forEach(c=>c.classList.toggle('on', c.dataset.type==='general'));
     $('#contTarget').classList.remove('show');
     $('#noteInput').value=''; $('#aiWrap').innerHTML='';
+    $('#composerAi').style.display = (state.cfg.apiKey && a!=null) ? '' : 'none';
     // fill continuity chapter dropdown
     const cc=$('#contChapter'); cc.innerHTML='';
     state.chapters.forEach((ch,i)=>{ const o=el('option',null,ch.title); o.value=i; cc.appendChild(o); });
@@ -912,21 +966,21 @@
   function saveNote(){
     const text = $('#noteInput').value.trim();
     if(!text){ toast('Write a quick note first.'); return; }
-    const si = composing.sentIndex;
+    const a = composing.sentStart, b = composing.sentEnd;
     const note = {
       id: 'n'+Date.now()+Math.random().toString(36).slice(2,6),
       type: composing.type, text,
-      sentIndex: si,
-      quote: si!=null ? state.sentences[si].text : '',
-      chapter: si!=null ? state.sentences[si].chapter : null,
+      sentIndex: a,
+      sentEnd: (b!=null && b>a) ? b : undefined,
+      quote: a!=null ? truncate(passageText(a,b),240) : '',
+      chapter: a!=null ? state.sentences[a].chapter : null,
       contChapter: composing.type==='continuity' ? Number($('#contChapter').value) : null,
       ts: Date.now()
     };
     state.notes.unshift(note);
-    save(); renderNotes(); updateProgress();
-    if(si!=null){ const sp=document.querySelector('.sent[data-i="'+si+'"]'); if(sp) sp.classList.add('hasnote'); }
+    save(); render(); // re-render so the whole passage shows the note highlight
     closeComposer();
-    toast('Note saved.');
+    toast(b!=null ? 'Note saved on the passage.' : 'Note saved.');
     if(composing.wasPlaying) play();
   }
 
@@ -1004,34 +1058,43 @@
     return state.sentences.slice(a,b).map((s,k)=> (a+k===i?'>>> ':'')+s.text).join(' ');
   }
 
-  async function askAIForNote(n){
+  function askAIForNote(n){
     if(n.sentIndex==null) return;
-    // switch to AI tab area within note is complex; use a lightweight inline panel via toast+prompt-less flow:
-    openComposer(n.sentIndex);
+    openComposer(n.sentIndex, n.sentEnd!=null?n.sentEnd:n.sentIndex);
     $('#sheetTitle').textContent='AI suggestions';
     $('#noteInput').value = n.text;
     setType(n.type);
-    runAI(n.sentIndex, n.text);
+    runAIRange(n.sentIndex, n.sentEnd!=null?n.sentEnd:n.sentIndex, n.text);
   }
-
-  async function runAI(sentIndex, instruction){
+  function composerAI(){
+    const a=composing.sentStart, b=(composing.sentEnd!=null?composing.sentEnd:composing.sentStart);
+    if(a==null) return;
+    runAIRange(a, b, $('#noteInput').value);
+  }
+  // propose 3 rewrites of a sentence OR a whole passage, then apply the chosen one
+  async function runAIRange(a, b, instruction){
+    if(!state.cfg.apiKey){ toast('Turn on AI in the AI Assist tab first.'); return; }
+    if(!(instruction||'').trim()){ toast('Say what you want changed first.'); return; }
+    b=(b==null?a:b);
     const wrap=$('#aiWrap'); wrap.innerHTML='<div class="hint"><span class="spinner"></span> Thinking…</div>';
-    const sentence = state.sentences[sentIndex].text;
-    const ctx = contextAround(sentIndex,2);
-    const system = "You are a sharp, respectful line editor for a mafia-romance novel. Preserve the author's voice, rhythm, and heat. Offer options; never flatten the prose. Return ONLY a JSON array of 3 strings, each a full replacement for the marked sentence. No commentary.";
-    const user = `Passage (the sentence to revise is marked with >>>):\n"""${ctx}"""\n\nSentence to revise:\n"${sentence}"\n\nAuthor's instruction: ${instruction}\n\nReturn a JSON array of exactly 3 alternative versions of the marked sentence.`;
+    const passage = passageText(a,b);
+    const before = state.sentences.slice(Math.max(0,a-2),a).map(s=>s.text).join(' ');
+    const after  = state.sentences.slice(b+1,b+3).map(s=>s.text).join(' ');
+    const unit = (b>a) ? 'passage' : 'sentence';
+    const system = "You are a sharp, respectful line editor for a mafia-romance novel. Preserve the author's voice, rhythm, and heat. Rewrite ONLY the marked "+unit+" per the instruction; never flatten the prose. Return ONLY a JSON array of exactly 3 strings, each a full replacement for the "+unit+". No commentary.";
+    const user = `Context before: """${before}"""\n\n${unit[0].toUpperCase()+unit.slice(1)} to revise:\n"""${passage}"""\n\nContext after: """${after}"""\n\nAuthor's instruction: ${instruction}\n\nReturn a JSON array of exactly 3 rewrites of the ${unit}.`;
     try{
-      const out = await callClaude(system, user, 700);
+      const out = await callClaude(system, user, b>a?1000:700);
       let options=[];
       const m = out.match(/\[[\s\S]*\]/);
-      try{ options = JSON.parse(m?m[0]:out); }catch(e){ options = out.split(/\n+/).map(s=>s.replace(/^[-*\d.\s"]+|"$/g,'').trim()).filter(Boolean).slice(0,3); }
+      try{ options = JSON.parse(m?m[0]:out); }catch(e){ options = out.split(/\n\n+/).map(s=>s.replace(/^[-*\d.\s"]+|"$/g,'').trim()).filter(Boolean).slice(0,3); }
       wrap.innerHTML='';
-      const head=el('div','hint','Pick one to replace the line (you can still edit after):'); wrap.appendChild(head);
+      wrap.appendChild(el('div','hint','Pick one to replace the '+unit+' (you can still edit after):'));
       options.slice(0,3).forEach(opt=>{
         const s=el('div','sugg'); s.appendChild(el('div','txt', opt));
-        const b=el('button','btn small primary','Use this');
-        b.onclick=()=>{ state.sentences[sentIndex].text=opt; save(); render(); goTo(sentIndex); toast('Applied. Your text is updated.'); closeComposer(); };
-        s.appendChild(b); wrap.appendChild(s);
+        const bn=el('button','btn small primary','Use this');
+        bn.onclick=()=>{ replaceRange(a,b,opt); goTo(a); toast('Applied. Your text is updated.'); closeComposer(); };
+        s.appendChild(bn); wrap.appendChild(s);
       });
     }catch(err){
       wrap.innerHTML='<div class="hint" style="color:var(--warn)">AI error: '+escapeHtml(err.message)+'</div>';
@@ -1142,6 +1205,46 @@
     // scroll the current chapter into view within the list
     const cur=box.querySelector('.lib-item.current'); if(cur) cur.scrollIntoView({block:'center'});
   }
+
+  /* ---------- multi-sentence selection + passage edit ---------- */
+  let selRange=null;
+  // figure out which sentences the current text selection covers
+  function sentsInSelection(){
+    const sel=window.getSelection();
+    if(!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range=sel.getRangeAt(0);
+    const inner=$('#docInner'); if(!inner) return null;
+    const spans=[...inner.querySelectorAll('.sent')];
+    let a=Infinity, b=-1;
+    spans.forEach(sp=>{ let hit=false; try{ hit=range.intersectsNode(sp); }catch(e){} if(hit){ const i=Number(sp.dataset.i); if(i<a)a=i; if(i>b)b=i; } });
+    if(b<0) return null;
+    const r=clampRangeToChapter(a,b);
+    return { a:r[0], b:r[1], rect: range.getBoundingClientRect() };
+  }
+  function hideSelBar(){ const bar=$('#selBar'); if(bar) bar.hidden=true; selRange=null; }
+  function maybeShowSelBar(){
+    if(state.editingSent!=null || $('#veil').classList.contains('open') || $('#editVeil').classList.contains('open')){ hideSelBar(); return; }
+    const info=sentsInSelection();
+    if(!info){ hideSelBar(); return; }
+    selRange={ a:info.a, b:info.b };
+    const bar=$('#selBar'); bar.hidden=false;
+    $('#selAi').style.display = state.cfg.apiKey ? '' : 'none';
+    const bw=bar.offsetWidth||220, bh=bar.offsetHeight||40, r=info.rect;
+    let left=r.left + r.width/2 - bw/2; left=Math.max(8, Math.min(left, window.innerWidth-bw-8));
+    let top=r.top - bh - 8; if(top<8) top=r.bottom+8;
+    bar.style.left=left+'px'; bar.style.top=top+'px';
+  }
+
+  let editing={a:null,b:null};
+  function openEdit(a,b){
+    const r=clampRangeToChapter(a, b==null?a:b); editing={a:r[0], b:r[1]};
+    if(state.playing) pause();
+    $('#editArea').value=passageText(editing.a, editing.b);
+    $('#editVeil').classList.add('open');
+    setTimeout(()=>{ const t=$('#editArea'); t.focus(); t.setSelectionRange(0,0); },50);
+  }
+  function closeEdit(){ $('#editVeil').classList.remove('open'); editing={a:null,b:null}; }
+  function saveEdit(){ if(editing.a==null) return; const a=editing.a,b=editing.b; const txt=$('#editArea').value; closeEdit(); if(txt.trim()){ replaceRange(a,b,txt); toast('Passage updated.'); } }
 
   /* ---------- library + GitHub ---------- */
   let ghFiles=[]; // flat list of {repoFull, name, owner, branch, path, fileName}
@@ -1299,10 +1402,29 @@
     // sentence click: single = jump, dblclick = edit; click on note button handled elsewhere
     $('#docInner').addEventListener('click',(e)=>{
       if(state.editingSent!=null) return;
+      const sel=window.getSelection();
+      if(sel && !sel.isCollapsed) return; // a drag-selection, not a click-to-jump
       const title=e.target.closest('.chapter-title');
       if(title){ const ci=Number(title.id.replace('ch','')); if(!isNaN(ci)) goToChapter(ci); return; }
       const s=e.target.closest('.sent'); if(!s) return; goTo(Number(s.dataset.i));
     });
+    // multi-sentence selection → floating action bar
+    document.addEventListener('mouseup',(e)=>{ if($('#selBar').contains(e.target)) return; setTimeout(maybeShowSelBar,0); });
+    $('#doc').addEventListener('scroll', hideSelBar);
+    $('#selBar').addEventListener('mousedown',(e)=>e.preventDefault()); // keep the selection alive
+    $('#selBar').addEventListener('click',(e)=>{
+      const b=e.target.closest('button'); if(!b) return;
+      const act=b.dataset.act, r=selRange;
+      if(r && act==='note') openComposer(r.a, r.b);
+      else if(r && act==='edit') openEdit(r.a, r.b);
+      else if(r && act==='ai'){ openComposer(r.a, r.b); setTimeout(()=>$('#noteInput').focus(),60); }
+      hideSelBar(); const s=window.getSelection(); if(s) s.removeAllRanges();
+    });
+    // edit-passage modal
+    $('#editCancel').onclick=closeEdit;
+    $('#editSave').onclick=saveEdit;
+    $('#editVeil').addEventListener('click',(e)=>{ if(e.target.id==='editVeil') closeEdit(); });
+    $('#composerAi').onclick=composerAI;
     $('#docInner').addEventListener('dblclick',(e)=>{ const s=e.target.closest('.sent'); if(!s) return; startEdit(Number(s.dataset.i)); });
     // long-press / right-click a sentence to note it
     $('#docInner').addEventListener('contextmenu',(e)=>{ const s=e.target.closest('.sent'); if(!s) return; e.preventDefault(); openComposer(Number(s.dataset.i)); });
@@ -1358,9 +1480,15 @@
     // keyboard: space = play/pause when not editing/typing
     document.addEventListener('keydown',(e)=>{
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
-      const anyModal = $('#veil').classList.contains('open') || $('#libVeil').classList.contains('open') || $('#tocVeil').classList.contains('open');
+      const anyModal = $('#veil').classList.contains('open') || $('#libVeil').classList.contains('open') || $('#tocVeil').classList.contains('open') || $('#editVeil').classList.contains('open');
       if(e.code==='Space' && !typing && !anyModal){ e.preventDefault(); togglePlay(); }
-      if(e.key==='Escape'){ if($('#tocVeil').classList.contains('open')) closeToc(); else if($('#libVeil').classList.contains('open')) closeLib(); else if($('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); } }
+      if(e.key==='Escape'){
+        if(!$('#selBar').hidden) hideSelBar();
+        else if($('#editVeil').classList.contains('open')) closeEdit();
+        else if($('#tocVeil').classList.contains('open')) closeToc();
+        else if($('#libVeil').classList.contains('open')) closeLib();
+        else if($('#veil').classList.contains('open')){ closeComposer(); if(composing.wasPlaying) play(); }
+      }
     });
   }
   function updateKeyState(){ $('#keyState').textContent = state.cfg.apiKey ? '  ✓ AI enabled' : '  AI is off'; }

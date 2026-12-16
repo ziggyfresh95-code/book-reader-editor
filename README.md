@@ -30,6 +30,7 @@ installing, no servers, nothing to set up.
 
 - **▶ Start anywhere** — click any **sentence** to begin reading there, or click a **chapter title** to start at that chapter (it reads the heading first). Clicking a sentence never re-reads the heading.
 - **📑 Contents + resume where you left off** — the reader remembers your place and scrolls back to it when you reopen. Tap **📑 Contents** for a chapter list and jump straight to the one you want to continue from.
+- **🖍️ Select a passage** — drag to highlight across several sentences (a whole paragraph if you like). A little bar pops up to **📝 Note**, **✍️ Edit**, or **✨ Ask AI** on the entire passage at once. A single click still just jumps there.
 - **✋ Stop & Note** — one button pauses the reading and opens a note box.
 - **🎙 Voice or typing** — dictate your note ("find a less overused word for
   *shivered*", "make this line wittier") or type it.
