@@ -203,6 +203,14 @@
   .lib-foot{margin-top:12px; display:flex; gap:8px}
   .sel-bar{position:fixed; z-index:60; display:flex; gap:6px; align-items:center; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow)}
   .sel-bar[hidden]{display:none}
+  .speedctl{gap:4px}
+  .rateval{min-width:46px; text-align:center; font-size:13px; font-variant-numeric:tabular-nums}
+  .spd-step{width:28px; height:28px; border-radius:7px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:16px; line-height:1; display:grid; place-items:center}
+  .spd-step:hover{border-color:var(--accent)}
+  .spd-presets{display:inline-flex; gap:4px; flex-wrap:wrap}
+  .spd{border:1px solid var(--line); background:var(--panel); color:var(--soft); border-radius:20px; padding:3px 9px; font-size:12.5px}
+  .spd:hover{border-color:var(--accent); color:var(--ink)}
+  .spd.active{background:var(--accent); color:#fff; border-color:var(--accent)}
   #docInner ::selection{background:var(--hl); color:var(--ink)}
 </style>
 </head>
@@ -226,7 +234,20 @@
     <button class="round play" id="playBtn" title="Play / Pause">▶</button>
     <button class="round" id="nextBtn" title="Next sentence">⏭</button>
     <div class="ctl"><label for="voiceSel">Voice</label><select id="voiceSel" style="max-width:170px"></select></div>
-    <div class="ctl"><label for="rate">Speed</label><input type="range" id="rate" min="0.6" max="1.6" step="0.05" value="1"><span id="rateVal">1.0×</span></div>
+    <div class="ctl speedctl">
+      <label>Speed</label>
+      <button class="spd-step" id="rateDown" title="Slower">−</button>
+      <span id="rateVal" class="rateval">1.0×</span>
+      <button class="spd-step" id="rateUp" title="Faster">+</button>
+      <span class="spd-presets" id="spdPresets">
+        <button class="spd" data-r="0.8">0.8×</button>
+        <button class="spd" data-r="1">1×</button>
+        <button class="spd" data-r="1.25">1.25×</button>
+        <button class="spd" data-r="1.5">1.5×</button>
+        <button class="spd" data-r="1.75">1.75×</button>
+        <button class="spd" data-r="2">2×</button>
+      </span>
+    </div>
     <button class="stopnote" id="stopNoteBtn" title="Pause and jot a note">✋ Stop &amp; Note</button>
   </div>
 
@@ -410,7 +431,7 @@
     headingPending: false,
     stories: {},       // id -> {id, title, source, raw, chapters, sentences, notes, idx, pv, updated}
     currentId: null,
-    cfg: { apiKey:'', model:'claude-sonnet-5', voiceName:'', theme:'', cast:{}, characters:[], announceHeadings:true, enabledVoices:null, githubToken:'', githubUser:'' }
+    cfg: { apiKey:'', model:'claude-sonnet-5', voiceName:'', theme:'', cast:{}, characters:[], announceHeadings:true, enabledVoices:null, githubToken:'', githubUser:'', rate:1 }
   };
 
   /* ---------- multi-story library ---------- */
@@ -850,6 +871,15 @@
   // debounced save so the reading position persists without writing on every sentence
   let posTimer=null, posT=null;
   function saveSoon(){ clearTimeout(posT); posT=setTimeout(()=>{ try{ save(); }catch(e){} }, 700); }
+  // playback speed: clickable presets + step buttons (YouTube-style)
+  function setRate(r){
+    r=Math.round(Math.max(0.5,Math.min(2,r))*100)/100;
+    state.rate=r; state.cfg.rate=r;
+    const vd=$('#rateVal'); if(vd) vd.textContent = r+'×';
+    document.querySelectorAll('#spdPresets .spd').forEach(b=>b.classList.toggle('active', Math.abs(parseFloat(b.dataset.r)-r)<0.001));
+    saveSoon();
+    if(state.playing) restart();
+  }
   function play(){
     if(!state.sentences.length) return;
     if(!synth){ toast('This browser has no built-in speech. Try Chrome or Edge.'); return; }
@@ -1388,7 +1418,9 @@
     $('#prevBtn').onclick=()=>goTo(state.idx-1);
     $('#nextBtn').onclick=()=>goTo(state.idx+1);
     $('#stopNoteBtn').onclick=()=>openComposer(state.idx);
-    $('#rate').oninput=(e)=>{ state.rate=parseFloat(e.target.value); $('#rateVal').textContent=state.rate.toFixed(2).replace(/0$/,'')+'×'; restart(); };
+    $('#rateDown').onclick=()=>setRate(state.rate-0.1);
+    $('#rateUp').onclick=()=>setRate(state.rate+0.1);
+    $('#spdPresets').addEventListener('click',(e)=>{ const b=e.target.closest('.spd'); if(b) setRate(parseFloat(b.dataset.r)); });
     function pickNarrator(name){ state.voice=voiceByName(name); state.cfg.voiceName=name; save(); const a=$('#voiceSel'),b=$('#narratorSel'); if(a)a.value=name; if(b)b.value=name; restart(); }
     $('#voiceSel').onchange=(e)=>pickNarrator(e.target.value);
     $('#narratorSel').onchange=(e)=>pickNarrator(e.target.value);
@@ -1498,7 +1530,7 @@
   applyTheme();
   wire();
   if(synth){ loadVoices(); setTimeout(loadVoices,300); }
-  $('#rate').value=state.rate; $('#rateVal').textContent='1.0×';
+  setRate(state.cfg.rate||1); // apply saved speed + highlight the active preset
   render();
   if(state.raw) save(); // persist any startup re-parse (and the current parser version)
   // resume: scroll back to where the reader left off
