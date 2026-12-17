@@ -47,23 +47,23 @@ Rae Romano is five weeks from opening the wine bar that gets her out of her fami
 
 Five years ago, I hid behind a stranger's headstone and watched them bury Leone Vitale. The traitor who got my brother killed. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
 
-I cried for him anyway. Every night, for years.
+I cried for him for a year. Then I locked that part of me up and built a wine bar on top of it.
 
-Now he's alive. He pulls me out of my burning car, and the first thing he does is tie my hands.
+Now he's sleeping on my couch with a gun on the floor, and he won't tell me where he's been.
 
-I'm weeks from opening the wine bar that's supposed to set me free. He thinks it's a front. I think he's the reason my brother is in the ground.
+I don't trust him.
+But he checks every lock before he closes his eyes.
+He knows things about my last five years that he shouldn't, and I'm scared to ask how.
+And when he lays me out on the copper bar I built, he makes me laugh in the middle of it. I haven't laughed like that since the funeral.
 
-He sleeps on my couch with a gun beside him.
-He patches my cuts with steady hands.
-He kisses me against an alley wall until I forget how much I hate him.
+That's how I know I'm in trouble.
 
-And every time I start to trust him, I wake up and he's gone.
-
-Someone in my family is lying to me. Maybe all of them.
+Because every time I let him in, I wake up and he's gone.
+And his secrets lead straight back to my family.
 
 I already buried Leone once.
-If I lose him again, I won't survive it.
-If he's lying to me, neither will I.
+Now my heart is wide open again.
+If I lose him twice, there won't be enough of me left to bury.
 
 *LA FIAMMA is a standalone, steamy mafia romance packed with brother's best friend heat, a back-from-the-dead second chance, and enemies-to-lovers banter that bites. It promises no cheating, no cliffhangers, and a guaranteed happily ever after. If you love protective, possessive heroes and a heroine with a knife in her boot, you'll devour Breanna Lake's story of family, betrayal and a love that refused to stay buried.*
 
