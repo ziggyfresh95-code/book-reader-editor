@@ -43,30 +43,27 @@ Rae Romano is five weeks from opening the wine bar that gets her out of her fami
 ## AMAZON BLURB  (three tropes in the hook, open loop at the end)
 
 **My brother's best friend came back from the dead.**
-**Then he zip-tied me to a chair and accused me of laundering my uncle's dirty money.**
+**Then he zip-tied my wrists and accused me of conspiring with his enemy.**
 
-Five years ago, I stood behind a stranger's headstone and watched them bury Leone Vitale. The traitor who sold out my brother. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
+Five years ago, I hid behind a stranger's headstone and watched them bury Leone Vitale. The traitor who got my brother killed. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
 
-The next day never came. Leone did, five years late, ripping open the door of my burning car.
+I cried for him anyway. Every night, for years.
 
-I'm five weeks from opening La Fiamma, the wine bar that's supposed to get me out of my family for good. Leone thinks it's a front for dirty money. I think he got my brother killed.
+Now he's alive. He pulls me out of my burning car, and the first thing he does is tie my hands.
 
-One of us is wrong.
+I'm weeks from opening the wine bar that's supposed to set me free. He thinks it's a front. I think he's the reason my brother is in the ground.
 
-Now he's sleeping on my couch with a gun on the floor beside him, and the only proof that can clear either of us is locked inside my dead brother's phone. Four tries left before it wipes itself clean.
+He sleeps on my couch with a gun beside him.
+He patches my cuts with steady hands.
+He kisses me against an alley wall until I forget how much I hate him.
 
-He's arrogant. Infuriating. Still lying to me about something.
-But he patches up my cuts with steady hands,
-puts my uncle's men on the floor when they come for me,
-and kisses me against an alley wall until I forget why I hate him.
+And every time I start to trust him, I wake up and he's gone.
 
-Every man in my life decides things for me. My father. My uncle. Now the ghost on my couch, who keeps slipping out at night to fight a war he won't let me near.
+Someone in my family is lying to me. Maybe all of them.
 
-My uncle is coming to my opening night with a toast and a smile.
-And Leone already has one foot out the door.
-
-I buried him once.
-I don't think I'd survive doing it twice.
+I already buried Leone once.
+If I lose him again, I won't survive it.
+If he's lying to me, neither will I.
 
 *LA FIAMMA is a standalone, steamy mafia romance packed with brother's best friend heat, a back-from-the-dead second chance, and enemies-to-lovers banter that bites. It promises no cheating, no cliffhangers, and a guaranteed happily ever after. If you love protective, possessive heroes and a heroine with a knife in her boot, you'll devour Breanna Lake's story of family, betrayal and a love that refused to stay buried.*
 
