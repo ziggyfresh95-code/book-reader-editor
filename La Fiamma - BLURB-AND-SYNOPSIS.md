@@ -54,7 +54,7 @@ Now he's sleeping on my couch with a gun on the floor, and he won't tell me wher
 I don't trust him.
 But he checks every lock before he closes his eyes.
 He knows things about my last five years that he shouldn't, and I'm scared to ask how.
-And when he lays me out on the copper bar I built, he makes me laugh in the middle of it. I haven't laughed like that since the funeral.
+And when he lays me out on the copper bar I built, he makes me laugh in the middle of it. I haven't laughed like that since my brother was alive.
 
 That's how I know I'm in trouble.
 
