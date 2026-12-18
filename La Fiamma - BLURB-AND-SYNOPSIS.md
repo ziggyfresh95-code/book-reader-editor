@@ -42,6 +42,35 @@ Rae Romano is five weeks from opening the wine bar that gets her out of her fami
 
 ## AMAZON BLURB  (three tropes in the hook, open loop at the end)
 
+Two versions; they differ only in the love-scene line. The closing paragraph below goes with either.
+
+### Version A: the bedroom (author's current favorite, 2026-12-18)
+
+**My brother's best friend came back from the dead.**
+**Then he zip-tied my wrists and accused me of conspiring with his enemy.**
+
+Five years ago, I hid behind a stranger's headstone and watched them bury Leone Vitale. The traitor who got my brother killed. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
+
+I cried for him for a year. Then I locked that part of me up and built a wine bar on top of it.
+
+Now he's sleeping on my couch with a gun on the floor, and he won't tell me where he's been.
+
+I don't trust him.
+But he checks every lock before he closes his eyes.
+He knows things about my last five years that he shouldn't, and I'm scared to ask how.
+And when he finally gets me into bed, he leaves the lamp on. He says he wants to see what he did to me.
+
+That's how I know I'm in trouble.
+
+Because every time I let him in, I wake up and he's gone.
+And his secrets lead straight back to my family.
+
+I already buried Leone once.
+Now my heart is wide open again.
+If I lose him twice, there won't be enough of me left to bury.
+
+### Version B: the copper bar
+
 **My brother's best friend came back from the dead.**
 **Then he zip-tied my wrists and accused me of conspiring with his enemy.**
 
@@ -64,6 +93,8 @@ And his secrets lead straight back to my family.
 I already buried Leone once.
 Now my heart is wide open again.
 If I lose him twice, there won't be enough of me left to bury.
+
+### Closing paragraph (both versions)
 
 *LA FIAMMA is a standalone, steamy mafia romance packed with brother's best friend heat, a back-from-the-dead second chance, and enemies-to-lovers banter that bites. It promises no cheating, no cliffhangers, and a guaranteed happily ever after. If you love protective, possessive heroes and a heroine with a knife in her boot, you'll devour Breanna Lake's story of family, betrayal and a love that refused to stay buried.*
 
