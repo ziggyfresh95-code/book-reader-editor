@@ -102,6 +102,25 @@ If I lose him twice, there won't be enough of me left to bury.
 
 ---
 
+## KINDLE KEYWORDS  (seven boxes, each under 50 characters)
+
+1. mafia romance brother's best friend
+2. second chance mafia romance back from dead
+3. enemies to lovers mafia romance standalone
+4. Italian mafia romance Chicago crime family
+5. mafia princess romance age gap forbidden
+6. best friend's brother romance protective hero
+7. family betrayal romantic suspense steamy HEA
+
+### Suggested categories
+- Romance > Romantic Suspense
+- Romance > Contemporary
+- Romance > Action & Adventure
+- Fiction > Crime > Organized Crime (or the store's nearest "Mafia" category)
+- Romance > New Adult & College (optional; Rae is 22)
+
+---
+
 ## SYNOPSIS  (full spoilers, for agents / editor / publisher)
 
 RAE ROMANO, twenty-two, daughter of Chicago boss VINCENT ROMANO, is a sommelier who has saved tips for five years to open La Fiamma, a Taylor Street wine bar her late brother ELIO named. Opening it is her way out of the family and out from under men who decide things for her. The night she signs her wine contract with Luce Cellars, her uncle PIETRO's men tail her, and the chase ends with her car upside down under a truck.
