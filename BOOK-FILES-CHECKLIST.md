@@ -33,7 +33,7 @@ Prompt to paste into each of those sessions:
 | Warwick Book 5 (Revenge Marriage to the Irish Mafia) | warwick-book5-clean | All five, in manuscript/book-5/; your Amazon blurb word for word |
 
 ## Open questions for you
-- RH pen name: the RH repos name "Nicole Shaft". Confirm, and it goes into the RH blurb closings and metadata.
+- RH pen name: settled 2026-12-19. Leave it out of RH blurbs (other RH authors don't name themselves there).
 - Devil's Bargain: keep the bonus epilogue in the book file, or treat it as a separate extra like Damage Control's?
 - Inevitable Bond: a mercy killing is left off the front page to protect the twist (a ready bullet is in the detail section).
 - Warwick Book 5: your Amazon blurb says "the Bratva wants me dead"; in the book the bounty wants her delivered alive.
