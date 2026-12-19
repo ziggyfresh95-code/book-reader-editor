@@ -231,6 +231,8 @@
     .toc-side{position:fixed; left:0; top:0; height:100%; z-index:40; width:80vw; max-width:300px; display:none}
     .app.toc-shown .toc-side{display:flex; box-shadow:10px 0 40px rgba(0,0,0,.25)}
   }
+  #syncBtn.ready{ background:var(--accent); color:#fff; border-color:var(--accent); animation:syncpulse 1.6s ease-in-out infinite }
+  @keyframes syncpulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(180,98,42,.45) } 50%{ box-shadow:0 0 0 6px rgba(180,98,42,0) } }
 </style>
 </head>
 <body>
@@ -238,6 +240,7 @@
   <header>
     <h1><span class="emoji">📖</span>Book Reader &amp; Editor</h1>
     <button class="btn ghost small" id="libBtn" title="Your stories (GitHub + saved)">📚 Library</button>
+    <button class="btn ghost small" id="syncBtn" title="Reload the latest version from GitHub" style="display:none">🔄 Sync</button>
     <button class="btn ghost small" id="tocBtn" title="Jump to a chapter">📑 Contents</button>
     <button class="btn ghost small" id="loadBtn" title="Paste or upload a story">📂 Paste</button>
     <button class="btn ghost small" id="exportBtn" title="Download your edited manuscript">⬇️ Export</button>
@@ -462,9 +465,20 @@
       id:state.currentId,
       title: prev.title || titleFromRaw(state.raw),
       source: prev.source || 'local',
+      gh: prev.gh || parseGhId(state.currentId) || undefined,
       raw:state.raw, chapters:state.chapters, sentences:state.sentences,
       notes:state.notes, idx:state.idx, pv:PARSER_VERSION, updated:Date.now()
     };
+  }
+  // pull repo/branch/path back out of a GitHub story id: 'gh:owner/repo@branch:path'
+  function parseGhId(id){
+    if(typeof id!=='string' || id.slice(0,3)!=='gh:') return null;
+    const rest=id.slice(3);
+    const at=rest.indexOf('@'); if(at<0) return null;
+    const repoFull=rest.slice(0,at);
+    const rest2=rest.slice(at+1);
+    const col=rest2.indexOf(':'); if(col<0) return null; // branch can't contain ':'
+    return { repoFull, branch:rest2.slice(0,col), path:rest2.slice(col+1) };
   }
   // make a story the active one (loads its text + notes into the working copy)
   function activateStory(id, opts){
@@ -480,6 +494,7 @@
       if(p.sentences.length){ state.chapters=p.chapters; state.sentences=p.sentences; s.chapters=p.chapters; s.sentences=p.sentences; s.pv=PARSER_VERSION; }
     }
     if(!(opts&&opts.silent)){ render(); save(); }
+    if(typeof startGhWatch==='function') startGhWatch();
   }
   // create or replace a story from raw text, then make it active
   function upsertStory(o){
@@ -490,6 +505,7 @@
       id:o.id,
       title: o.title || (existing&&existing.title) || titleFromRaw(o.raw),
       source: o.source || (existing&&existing.source) || 'local',
+      gh: o.gh || (existing&&existing.gh) || parseGhId(o.id) || undefined,
       raw:o.raw, chapters:parsed.chapters, sentences:parsed.sentences,
       notes: existing ? (existing.notes||[]) : [],
       idx: existing ? Math.min(existing.idx||0, Math.max(0,parsed.sentences.length-1)) : 0,
@@ -1343,7 +1359,7 @@
       await ghLoadFiles();
     }catch(e){ state.cfg.githubToken=''; state.cfg.githubUser=''; save(); renderLib(); libStatus(e.message, true); }
   }
-  function ghDisconnect(){ state.cfg.githubToken=''; state.cfg.githubUser=''; ghFiles=[]; save(); renderLib(); renderLibList(); libStatus(''); }
+  function ghDisconnect(){ state.cfg.githubToken=''; state.cfg.githubUser=''; ghFiles=[]; if(typeof stopGhWatch==='function'){ stopGhWatch(); ghUpdateReady=false; updateSyncBtn(); } save(); renderLib(); renderLibList(); libStatus(''); }
   async function ghLoadFiles(){
     if(!state.cfg.githubToken) return;
     libStatus('Finding your repositories…');
@@ -1377,10 +1393,82 @@
       const text=await ghRaw('/repos/'+item.repoFull+'/contents/'+encPath+'?ref='+encodeURIComponent(item.branch));
       const id='gh:'+item.repoFull+'@'+item.branch+':'+item.path;
       const title=item.fileName.replace(/\.(md|markdown|txt)$/i,'')+' · '+item.name;
-      upsertStory({ id, title, source:'github', raw:text });
+      upsertStory({ id, title, source:'github', raw:text,
+        gh:{ repoFull:item.repoFull, branch:item.branch, path:item.path, fileName:item.fileName } });
       closeLib();
+      startGhWatch();
       toast('Loaded “'+title+'”.');
     }catch(e){ libStatus('Could not load that file: '+e.message, true); }
+  }
+
+  /* ---------- live sync: reload the manuscript your Claude thread is editing ---------- */
+  let ghWatchTimer=null, ghLastSha=null, ghUpdateReady=false;
+  function ghMetaFor(s){ return (s && (s.gh || parseGhId(s.id))) || null; }
+  function curGhStory(){ const s=state.stories[state.currentId]; return (s && s.source==='github') ? s : null; }
+  // remember roughly where we are (by chapter + offset) so a reload returns us there even if edits shifted the text
+  function capturePos(){
+    const ci=curChapterIndex(); const ch=state.chapters[ci];
+    return { ci, head: ch?ch.title:'', off: ch?Math.max(0,state.idx-ch.startSent):state.idx };
+  }
+  function restorePos(p){
+    if(!p || !state.chapters.length){ state.idx=Math.min(state.idx, Math.max(0,state.sentences.length-1)); return; }
+    let ci=p.ci;
+    const byHead=state.chapters.findIndex(c=> (c.title||'').trim()===(p.head||'').trim());
+    if(byHead>=0) ci=byHead;
+    ci=Math.max(0, Math.min(ci, state.chapters.length-1));
+    const ch=state.chapters[ci], next=state.chapters[ci+1];
+    const chLen=(next?next.startSent:state.sentences.length)-ch.startSent;
+    state.idx=Math.max(0, Math.min(ch.startSent + Math.min(p.off, Math.max(0,chLen-1)), state.sentences.length-1));
+  }
+  async function reloadFromGitHub(opts){
+    opts=opts||{};
+    const s=curGhStory();
+    if(!s){ if(!opts.auto) toast('Open this story from 📚 Library to sync it with GitHub.'); return; }
+    if(!state.cfg.githubToken){ if(!opts.auto) toast('Connect in 📚 Library first.'); return; }
+    const m=ghMetaFor(s); if(!m){ if(!opts.auto) toast('Could not tell which GitHub file this story came from.'); return; }
+    if(!opts.auto) toast('Checking GitHub…');
+    try{
+      const encPath=m.path.split('/').map(encodeURIComponent).join('/');
+      const text=await ghRaw('/repos/'+m.repoFull+'/contents/'+encPath+'?ref='+encodeURIComponent(m.branch));
+      if(text===s.raw){ ghUpdateReady=false; updateSyncBtn(); if(!opts.auto) toast('You’re already on the latest version. ✅'); return; }
+      const wasPlaying=state.playing; if(synth) pause();
+      const pos=capturePos();
+      upsertStory({ id:s.id, title:s.title, source:'github', raw:text, gh:m }); // reparses + reactivates (restarts the watcher)
+      restorePos(pos);
+      render(); highlight(); scrollToCurrent(); save();
+      ghUpdateReady=false; updateSyncBtn();
+      toast('Updated to the latest version from GitHub. 🔄');
+      if(wasPlaying) play();
+    }catch(e){ if(!opts.auto) toast('Could not refresh: '+e.message); }
+  }
+  function stopGhWatch(){ if(ghWatchTimer){ clearInterval(ghWatchTimer); ghWatchTimer=null; } }
+  function startGhWatch(){
+    stopGhWatch(); ghLastSha=null; ghUpdateReady=false; updateSyncBtn();
+    if(!curGhStory() || !state.cfg.githubToken) return;
+    ghWatchTimer=setInterval(ghCheck, 25000);
+    setTimeout(ghCheck, 4000); // establish a baseline shortly after load
+  }
+  async function ghCheck(){
+    const s=curGhStory(); if(!s || !state.cfg.githubToken){ stopGhWatch(); return; }
+    if(document.hidden) return; // don't poll a backgrounded tab
+    const m=ghMetaFor(s); if(!m) return;
+    try{
+      const encPath=m.path.split('/').map(encodeURIComponent).join('/');
+      const meta=await ghJson('/repos/'+m.repoFull+'/contents/'+encPath+'?ref='+encodeURIComponent(m.branch));
+      const sha=meta && meta.sha; if(!sha) return;
+      if(ghLastSha===null){ ghLastSha=sha; return; } // first look = baseline, no alert
+      if(sha!==ghLastSha){
+        ghLastSha=sha;
+        if(!ghUpdateReady){ ghUpdateReady=true; updateSyncBtn(); toast('A newer version is on GitHub — tap 🔄 Update ready.'); }
+      }
+    }catch(e){/* ignore transient poll errors (offline, rate limit) */}
+  }
+  function updateSyncBtn(){
+    const b=$('#syncBtn'); if(!b) return;
+    const on=!!curGhStory();
+    b.style.display = on ? '' : 'none';
+    b.classList.toggle('ready', on && ghUpdateReady);
+    b.textContent = (on && ghUpdateReady) ? '🔄 Update ready' : '🔄 Sync';
   }
 
   function renderLib(){
@@ -1508,6 +1596,7 @@
     $('#loadBtn').onclick=showEmpty;
     // library
     $('#libBtn').onclick=openLib;
+    $('#syncBtn').onclick=()=>reloadFromGitHub();
     $('#libClose').onclick=closeLib;
     $('#libPaste').onclick=()=>{ closeLib(); showEmpty(); };
     $('#libFilter').oninput=renderLibList;
