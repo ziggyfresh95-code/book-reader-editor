@@ -231,6 +231,8 @@
     .toc-side{position:fixed; left:0; top:0; height:100%; z-index:40; width:80vw; max-width:300px; display:none}
     .app.toc-shown .toc-side{display:flex; box-shadow:10px 0 40px rgba(0,0,0,.25)}
   }
+  .gh-showall{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft); margin:4px 2px 10px; cursor:pointer }
+  .gh-showall input{ width:auto; margin:0 }
   #syncBtn.ready{ background:var(--accent); color:#fff; border-color:var(--accent); animation:syncpulse 1.6s ease-in-out infinite }
   @keyframes syncpulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(180,98,42,.45) } 50%{ box-shadow:0 0 0 6px rgba(180,98,42,0) } }
 </style>
@@ -1366,6 +1368,9 @@
     try{
       const repos=await ghJson('/user/repos?per_page=100&affiliation=owner&sort=updated');
       ghFiles=[]; let done=0; const total=repos.length; const queue=repos.slice();
+      // ignore dependency/build/tooling folders and boilerplate docs — never the manuscript
+      const JUNK_DIR=/(^|\/)(node_modules|bower_components|vendor|dist|build|out|coverage|\.git|\.github|\.next|\.venv|venv|__pycache__|site-packages|target|deps|tmp|cache|docs?)(\/|$)/i;
+      const JUNK_FILE=/^(readme|changelog|changes|license|licence|contributing|code_of_conduct|security|authors|notice|history|todo|install|usage|package-lock|yarn\.lock)\b/i;
       async function worker(){
         while(queue.length){
           const repo=queue.shift();
@@ -1373,7 +1378,9 @@
             const tree=await ghJson('/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(repo.default_branch||'main')+'?recursive=1');
             (tree.tree||[]).forEach(node=>{
               if(node.type==='blob' && /\.(md|markdown|txt)$/i.test(node.path)){
-                ghFiles.push({repoFull:repo.full_name, name:repo.name, owner:(repo.owner&&repo.owner.login)||'', branch:repo.default_branch||'main', path:node.path, fileName:node.path.split('/').pop()});
+                const fileName=node.path.split('/').pop();
+                if(JUNK_DIR.test(node.path) || JUNK_FILE.test(fileName)) return;
+                ghFiles.push({repoFull:repo.full_name, name:repo.name, owner:(repo.owner&&repo.owner.login)||'', branch:repo.default_branch||'main', path:node.path, fileName, size:node.size||0});
               }
             });
           }catch(e){/* skip a repo we can't read */}
@@ -1381,8 +1388,10 @@
         }
       }
       await Promise.all([worker(),worker(),worker(),worker()]);
-      ghFiles.sort((a,b)=> a.repoFull===b.repoFull ? a.path.localeCompare(b.path) : a.repoFull.localeCompare(b.repoFull));
-      libStatus(ghFiles.length ? ('Found '+ghFiles.length+' story file'+(ghFiles.length!==1?'s':'')+' across your repos.') : 'No .md or .txt files found in your repos.');
+      // biggest file first within each repo — the full manuscript outweighs plans/notes
+      ghFiles.sort((a,b)=> a.repoFull===b.repoFull ? ((b.size||0)-(a.size||0)) : a.repoFull.localeCompare(b.repoFull));
+      const repoCount=new Set(ghFiles.map(f=>f.repoFull)).size;
+      libStatus(ghFiles.length ? ('Found '+ghFiles.length+' file'+(ghFiles.length!==1?'s':'')+' across '+repoCount+' repo'+(repoCount!==1?'s':'')+'. Showing the main one per book — use “show all” for the rest.') : 'No .md or .txt files found in your repos.');
       renderLibList();
     }catch(e){ libStatus(e.message, true); }
   }
@@ -1402,7 +1411,8 @@
   }
 
   /* ---------- live sync: reload the manuscript your Claude thread is editing ---------- */
-  let ghWatchTimer=null, ghLastSha=null, ghUpdateReady=false;
+  let ghWatchTimer=null, ghLastSha=null, ghUpdateReady=false, ghShowAll=false;
+  function humanSize(n){ n=n||0; return n<1024 ? n+' B' : n<1048576 ? (n/1024).toFixed(0)+' KB' : (n/1048576).toFixed(1)+' MB'; }
   function ghMetaFor(s){ return (s && (s.gh || parseGhId(s.id))) || null; }
   function curGhStory(){ const s=state.stories[state.currentId]; return (s && s.source==='github') ? s : null; }
   // remember roughly where we are (by chapter + offset) so a reload returns us there even if edits shifted the text
@@ -1515,14 +1525,32 @@
     // From GitHub
     if(state.cfg.githubToken){
       const files=ghFiles.filter(f=> !q || f.fileName.toLowerCase().includes(q) || f.repoFull.toLowerCase().includes(q));
-      box.appendChild(el('div','lib-group','From GitHub'+(ghFiles.length?(' ('+files.length+')'):'')));
+      const header=el('div','lib-group','From GitHub');
+      box.appendChild(header);
       if(!ghFiles.length){ box.appendChild(el('div','cast-empty','Loading… or click Refresh.')); }
       else if(!files.length){ box.appendChild(el('div','cast-empty','No files match your filter.')); }
       else {
-        let lastRepo='';
-        files.forEach(f=>{
-          if(f.repoFull!==lastRepo){ lastRepo=f.repoFull; box.appendChild(el('div','lib-sub',f.repoFull)); }
-          box.appendChild(libItem(f.fileName, f.path.includes('/')?f.path:'', false, ()=>loadGithubFile(f)));
+        // group by repo, biggest file first (already sorted that way)
+        const byRepo={}; files.forEach(f=>{ (byRepo[f.repoFull]=byRepo[f.repoFull]||[]).push(f); });
+        const repos=Object.keys(byRepo).sort();
+        // default view: just the main (largest) file per book; a filter or "show all" reveals the rest
+        const collapse = !q && !ghShowAll;
+        header.textContent='From GitHub'+(collapse ? (' · '+repos.length+' book'+(repos.length!==1?'s':'')) : (' · '+files.length+' files'));
+        // toggle so she can get at plans/chapters when she wants them
+        const tog=el('label','gh-showall');
+        const cb=el('input'); cb.type='checkbox'; cb.checked=ghShowAll;
+        cb.onchange=()=>{ ghShowAll=cb.checked; renderLibList(); };
+        tog.appendChild(cb); tog.appendChild(el('span',null,' Show every file (not just the main one per book)'));
+        box.appendChild(tog);
+        repos.forEach(rf=>{
+          const list=byRepo[rf]; // biggest-first
+          const show = collapse ? list.slice(0,1) : list;
+          const sub = rf + (collapse && list.length>1 ? ' · main file (+'+(list.length-1)+' more)' : '');
+          box.appendChild(el('div','lib-sub', sub));
+          show.forEach(f=>{
+            const meta=(f.path.includes('/')?f.path:'·')+'  ·  '+humanSize(f.size);
+            box.appendChild(libItem(f.fileName, meta, false, ()=>loadGithubFile(f)));
+          });
         });
       }
     }
