@@ -1391,7 +1391,8 @@
       // biggest file first within each repo — the full manuscript outweighs plans/notes
       ghFiles.sort((a,b)=> a.repoFull===b.repoFull ? ((b.size||0)-(a.size||0)) : a.repoFull.localeCompare(b.repoFull));
       const repoCount=new Set(ghFiles.map(f=>f.repoFull)).size;
-      libStatus(ghFiles.length ? ('Found '+ghFiles.length+' file'+(ghFiles.length!==1?'s':'')+' across '+repoCount+' repo'+(repoCount!==1?'s':'')+'. Showing the main one per book — use “show all” for the rest.') : 'No .md or .txt files found in your repos.');
+      const fullCount=ghFiles.filter(isFullManuscript).length;
+      libStatus(ghFiles.length ? ('Found '+fullCount+' full manuscript'+(fullCount!==1?'s':'')+' (of '+ghFiles.length+' files across '+repoCount+' repos). Tick “show all” for chapters, plans & notes.') : 'No .md or .txt files found in your repos.');
       renderLibList();
     }catch(e){ libStatus(e.message, true); }
   }
@@ -1413,6 +1414,15 @@
   /* ---------- live sync: reload the manuscript your Claude thread is editing ---------- */
   let ghWatchTimer=null, ghLastSha=null, ghUpdateReady=false, ghShowAll=false;
   function humanSize(n){ n=n||0; return n<1024 ? n+' B' : n<1048576 ? (n/1024).toFixed(0)+' KB' : (n/1048576).toFixed(1)+' MB'; }
+  // a "full manuscript" is the compiled whole book — detected by name: FULL.md, full-book-3.md,
+  // manuscript.md, book.md, complete.md, or a file named after its repo
+  function isFullManuscript(f){
+    const n=(f.fileName||'').toLowerCase().replace(/\.(md|markdown|txt)$/,'');
+    if(/(^|[^a-z])full([^a-z]|$)/.test(n)) return true;      // contains the word "full"
+    if(/^(manuscript|book|complete|whole|final|full-manuscript|fullbook)$/.test(n)) return true;
+    const repo=(f.repoFull||'').split('/').pop().toLowerCase();
+    return !!repo && n===repo;
+  }
   function ghMetaFor(s){ return (s && (s.gh || parseGhId(s.id))) || null; }
   function curGhStory(){ const s=state.stories[state.currentId]; return (s && s.source==='github') ? s : null; }
   // remember roughly where we are (by chapter + offset) so a reload returns us there even if edits shifted the text
@@ -1533,21 +1543,30 @@
         // group by repo, biggest file first (already sorted that way)
         const byRepo={}; files.forEach(f=>{ (byRepo[f.repoFull]=byRepo[f.repoFull]||[]).push(f); });
         const repos=Object.keys(byRepo).sort();
-        // default view: just the main (largest) file per book; a filter or "show all" reveals the rest
+        // default view: only the full compiled manuscripts; a filter or "show all" reveals everything
         const collapse = !q && !ghShowAll;
-        header.textContent='From GitHub'+(collapse ? (' · '+repos.length+' book'+(repos.length!==1?'s':'')) : (' · '+files.length+' files'));
-        // toggle so she can get at plans/chapters when she wants them
+        const anyFull = files.some(isFullManuscript); // use the naming convention if the author has one
+        // decide what to show per repo
+        const plan=[]; let shownCount=0;
+        repos.forEach(rf=>{
+          let list=byRepo[rf]; // biggest-first
+          if(collapse){
+            const fulls=list.filter(isFullManuscript);
+            list = fulls.length ? fulls : (anyFull ? [] : list.slice(0,1)); // hide repos w/o a FULL file when others have one
+          }
+          if(list.length){ plan.push([rf,list]); shownCount+=list.length; }
+        });
+        header.textContent='From GitHub'+(collapse ? (' · '+shownCount+' full manuscript'+(shownCount!==1?'s':'')) : (' · '+files.length+' files'));
+        // toggle so she can reach plans/chapters/notes when she wants them
         const tog=el('label','gh-showall');
         const cb=el('input'); cb.type='checkbox'; cb.checked=ghShowAll;
         cb.onchange=()=>{ ghShowAll=cb.checked; renderLibList(); };
-        tog.appendChild(cb); tog.appendChild(el('span',null,' Show every file (not just the main one per book)'));
+        tog.appendChild(cb); tog.appendChild(el('span',null,' Show every file (plans, chapters, notes…)'));
         box.appendChild(tog);
-        repos.forEach(rf=>{
-          const list=byRepo[rf]; // biggest-first
-          const show = collapse ? list.slice(0,1) : list;
-          const sub = rf + (collapse && list.length>1 ? ' · main file (+'+(list.length-1)+' more)' : '');
-          box.appendChild(el('div','lib-sub', sub));
-          show.forEach(f=>{
+        if(collapse && !shownCount){ box.appendChild(el('div','cast-empty','No file named like a full manuscript — tick “show all” or use the filter.')); }
+        plan.forEach(([rf,list])=>{
+          box.appendChild(el('div','lib-sub', rf));
+          list.forEach(f=>{
             const meta=(f.path.includes('/')?f.path:'·')+'  ·  '+humanSize(f.size);
             box.appendChild(libItem(f.fileName, meta, false, ()=>loadGithubFile(f)));
           });
