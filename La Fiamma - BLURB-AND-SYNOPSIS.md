@@ -46,10 +46,10 @@ Two versions; they differ only in the love-scene line. The closing paragraph bel
 
 ### Version A: the bedroom (author's current favorite, 2026-12-18)
 
-**My brother's best friend came back from the dead.**
-**Then he zip-tied my wrists and accused me of conspiring with his enemy.**
+**My brother's best friend was my first love, until we buried him as a traitor.**
+**Five years later he's alive, I'm zip-tied, and somehow I'm the one on trial.**
 
-Five years ago, I hid behind a stranger's headstone and watched them bury Leone Vitale. The traitor who got my brother killed. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
+At his funeral, I hid behind a stranger's headstone so nobody would see me cry. Leone Vitale got my brother killed. He was also the boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
 
 I cried for him for a year. Then I locked that part of me up and built a wine bar on top of it.
 
@@ -71,10 +71,10 @@ If I lose him twice, there won't be enough of me left to bury.
 
 ### Version B: the copper bar
 
-**My brother's best friend came back from the dead.**
-**Then he zip-tied my wrists and accused me of conspiring with his enemy.**
+**My brother's best friend was my first love, until we buried him as a traitor.**
+**Five years later he's alive, I'm zip-tied, and somehow I'm the one on trial.**
 
-Five years ago, I hid behind a stranger's headstone and watched them bury Leone Vitale. The traitor who got my brother killed. The boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
+At his funeral, I hid behind a stranger's headstone so nobody would see me cry. Leone Vitale got my brother killed. He was also the boy I kissed on my eighteenth birthday, who promised we'd talk the next day.
 
 I cried for him for a year. Then I locked that part of me up and built a wine bar on top of it.
 
