@@ -1550,7 +1550,16 @@
     const ids=Object.keys(state.stories).sort((a,b)=>(state.stories[b].updated||0)-(state.stories[a].updated||0))
       .filter(id=>{ const s=state.stories[id]; return !q || (s.title||'').toLowerCase().includes(q); });
     if(ids.length){
-      box.appendChild(el('div','lib-group','On this device'));
+      const gh=el('div','lib-group'); gh.style.display='flex'; gh.style.alignItems='center'; gh.appendChild(el('span',null,'On this device'));
+      // offer to sweep away pasted copies that have no notes (keeps GitHub stories and any noted copy)
+      const junk=ids.filter(id=>{ const s=state.stories[id]; return s.source!=='github' && !(s.notes&&s.notes.length); });
+      if(junk.length>1){
+        gh.appendChild(el('span','grow'));
+        const clr=el('button','btn ghost small','🧹 Clear '+junk.length+' pasted copies');
+        clr.onclick=()=>{ if(confirm('Remove '+junk.length+' pasted copies that have no notes? (GitHub stories and any copy with notes are kept; files in GitHub are untouched.)')){ junk.forEach(deleteStory); renderLibList(); updateSyncBtn(); toast('Cleared '+junk.length+' pasted copies.'); } };
+        gh.appendChild(clr);
+      }
+      box.appendChild(gh);
       ids.forEach(id=>{ const s=state.stories[id];
         box.appendChild(libItem(s.title||'Untitled', (s.source==='github'?'from GitHub':'pasted')+' · '+(s.notes?s.notes.length:0)+' notes',
           id===state.currentId, ()=>{ activateStory(id); closeLib(); toast('Switched to “'+(s.title||'story')+'”.'); },
