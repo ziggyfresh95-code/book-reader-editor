@@ -233,6 +233,7 @@
   }
   .gh-showall{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft); margin:4px 2px 10px; cursor:pointer }
   .gh-showall input{ width:auto; margin:0 }
+  .sync-row{ display:flex; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line) }
   #syncBtn{ padding:9px 16px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;
     border-radius:999px; border:1.6px solid var(--accent); background:transparent; color:var(--accent);
     display:inline-flex; align-items:center; gap:6px; transition:background .15s, color .15s }
@@ -256,6 +257,10 @@
     <button class="btn ghost small" id="sideToggle" title="Notes">📝 Notes <span id="noteCount"></span></button>
   </header>
 
+  <div class="sync-row" id="syncRow" style="display:none">
+    <button id="syncBtn" title="Pull the latest version of this story from GitHub">🔄 Sync from GitHub</button>
+  </div>
+
   <div class="transport" id="transport" style="display:none">
     <button class="round" id="prevBtn" title="Previous sentence">⏮</button>
     <button class="round play" id="playBtn" title="Play / Pause">▶</button>
@@ -276,8 +281,6 @@
       </span>
     </div>
     <button class="stopnote" id="stopNoteBtn" title="Pause and jot a note">✋ Stop &amp; Note</button>
-    <span class="grow"></span>
-    <button id="syncBtn" title="Pull the latest version of this story from GitHub" style="display:none">🔄 Sync from GitHub</button>
   </div>
 
   <div class="main">
@@ -1511,7 +1514,7 @@
   function updateSyncBtn(){
     const b=$('#syncBtn'); if(!b) return;
     const on=!!curGhStory();
-    b.style.display = on ? '' : 'none';
+    const row=$('#syncRow'); if(row) row.style.display = on ? 'flex' : 'none';
     b.classList.toggle('ready', on && ghUpdateReady);
     b.textContent = (on && ghUpdateReady) ? '🔄 Update ready — tap to load' : '🔄 Sync from GitHub';
   }
