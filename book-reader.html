@@ -231,6 +231,8 @@
     .toc-side{position:fixed; left:0; top:0; height:100%; z-index:40; width:80vw; max-width:300px; display:none}
     .app.toc-shown .toc-side{display:flex; box-shadow:10px 0 40px rgba(0,0,0,.25)}
   }
+  .note-edit{ width:100%; margin:6px 0 8px; padding:8px 10px; border:1.5px solid var(--accent); border-radius:8px;
+    background:var(--panel); color:var(--ink); font:inherit; line-height:1.4; resize:vertical; box-sizing:border-box }
   .gh-showall{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--soft); margin:4px 2px 10px; cursor:pointer }
   .gh-showall input{ width:auto; margin:0 }
   .sync-row{ display:flex; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line) }
@@ -1069,6 +1071,7 @@
     if(composing.wasPlaying) play();
   }
 
+  let editingNoteId=null;
   function renderNotes(){
     const box = $('#notesList'); box.innerHTML='';
     if(!state.notes.length){ box.innerHTML='<div class="empty-list">No notes yet. Hit <b>✋ Stop &amp; Note</b> while reading, or click any sentence.</div>'; return; }
@@ -1089,13 +1092,26 @@
       }
       card.appendChild(top);
       if(n.quote) card.appendChild(el('div','quote','“'+n.quote+'”'));
-      card.appendChild(el('div','body', n.text));
-      const row = el('div','row');
-      if(n.sentIndex!=null && state.cfg.apiKey){
-        const ai = el('button','btn small','✨ Ask AI'); ai.onclick=()=>askAIForNote(n); row.appendChild(ai);
+      if(editingNoteId===n.id){
+        // inline editor for the note text
+        const ta=el('textarea','note-edit'); ta.value=n.text; ta.rows=4;
+        card.appendChild(ta);
+        const row=el('div','row');
+        const sv=el('button','btn small primary','Save');
+        sv.onclick=()=>{ const v=ta.value.trim(); if(!v){ toast('A note can’t be empty.'); return; } n.text=v; n.ts=Date.now(); editingNoteId=null; save(); renderNotes(); toast('Note updated.'); };
+        const cn=el('button','btn ghost small','Cancel'); cn.onclick=()=>{ editingNoteId=null; renderNotes(); };
+        row.appendChild(sv); row.appendChild(cn); card.appendChild(row);
+        setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); },30);
+      } else {
+        card.appendChild(el('div','body', n.text));
+        const row = el('div','row');
+        const ed = el('button','btn ghost small','✏️ Edit'); ed.onclick=()=>{ editingNoteId=n.id; renderNotes(); }; row.appendChild(ed);
+        if(n.sentIndex!=null && state.cfg.apiKey){
+          const ai = el('button','btn small','✨ Ask AI'); ai.onclick=()=>askAIForNote(n); row.appendChild(ai);
+        }
+        const del = el('button','btn ghost small','Delete'); del.onclick=()=>{ if(!confirm('Delete this note?')) return; state.notes=state.notes.filter(x=>x.id!==n.id); if(editingNoteId===n.id) editingNoteId=null; save(); render(); }; row.appendChild(del);
+        card.appendChild(row);
       }
-      const del = el('button','btn ghost small','Delete'); del.onclick=()=>{ state.notes=state.notes.filter(x=>x.id!==n.id); save(); render(); }; row.appendChild(del);
-      card.appendChild(row);
       box.appendChild(card);
     });
   }
