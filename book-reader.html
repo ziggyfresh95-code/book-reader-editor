@@ -166,6 +166,12 @@
     box-shadow:0 -10px 40px rgba(0,0,0,.3); max-height:88vh; overflow:auto;
   }
   @media (min-width:700px){ .veil{align-items:center} .sheet{border-radius:16px} }
+  /* note composer floats over the manuscript (no dimming) and can be dragged aside */
+  #veil{ background:transparent; pointer-events:none }
+  #veil .sheet{ pointer-events:auto; box-shadow:0 12px 50px rgba(0,0,0,.45); border:1px solid var(--line) }
+  #veil #sheetTitle{ cursor:grab; user-select:none }
+  #veil #sheetTitle::after{ content:' ⠿ drag to move'; font-size:11px; font-weight:400; color:var(--soft); letter-spacing:.2px }
+  #veil.dragging #sheetTitle{ cursor:grabbing }
   .sheet h3{margin:0 0 4px}
   .sheet .ctx{font-size:13px; color:var(--soft); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:8px 0; font-style:italic}
   .types{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0}
@@ -1049,6 +1055,18 @@
     setTimeout(()=>$('#noteInput').focus(),50);
   }
   function closeComposer(){ $('#veil').classList.remove('open'); stopMic(); }
+  // drag the note window by its title so the manuscript underneath stays visible
+  let sheetDX=0, sheetDY=0;
+  function resetSheetPos(){ sheetDX=0; sheetDY=0; const sh=$('#veil .sheet'); if(sh) sh.style.transform=''; }
+  function setupSheetDrag(){
+    const veil=$('#veil'), sh=veil&&veil.querySelector('.sheet'), handle=$('#sheetTitle');
+    if(!sh||!handle) return;
+    let active=false, sx=0, sy=0;
+    handle.addEventListener('pointerdown',(e)=>{ active=true; sx=e.clientX; sy=e.clientY; veil.classList.add('dragging'); try{handle.setPointerCapture(e.pointerId);}catch(_){} });
+    handle.addEventListener('pointermove',(e)=>{ if(!active) return; sh.style.transform='translate('+(sheetDX+(e.clientX-sx))+'px,'+(sheetDY+(e.clientY-sy))+'px)'; });
+    const end=(e)=>{ if(!active) return; active=false; veil.classList.remove('dragging'); sheetDX+=(e.clientX-sx); sheetDY+=(e.clientY-sy); };
+    handle.addEventListener('pointerup',end); handle.addEventListener('pointercancel',end);
+  }
 
   function saveNote(){
     const text = $('#noteInput').value.trim();
@@ -1076,7 +1094,13 @@
     const box = $('#notesList'); box.innerHTML='';
     if(!state.notes.length){ box.innerHTML='<div class="empty-list">No notes yet. Hit <b>✋ Stop &amp; Note</b> while reading, or click any sentence.</div>'; return; }
     const typeLabel = {general:'📝 General', word:'🔤 Reword', dialogue:'💬 Dialogue', continuity:'🔗 Continuity'};
-    state.notes.forEach(n=>{
+    // show notes in manuscript order (like Google Docs comments); unanchored notes go last
+    const ordered = state.notes.slice().sort((a,b)=>{
+      const ai = a.sentIndex==null ? Infinity : a.sentIndex;
+      const bi = b.sentIndex==null ? Infinity : b.sentIndex;
+      return ai!==bi ? ai-bi : (a.ts||0)-(b.ts||0);
+    });
+    ordered.forEach(n=>{
       const card = el('div','note'+(n.type==='continuity'?' continuity':''));
       const top = el('div','top');
       const pill = el('span','pill'+(n.type==='continuity'?' cont':''), typeLabel[n.type]||'Note');
@@ -1251,14 +1275,18 @@
        +'do not rewrite surrounding text. For a **Reword** note, pick a fresh word that isn’t overused. '
        +'For a **Continuity** note, also update the chapter it points to so the two scenes stay consistent. '
        +'Show the author each change as old → new before finalizing.\n\n';
-    const items=state.notes.slice().reverse(); // oldest first = reading order
+    const items=state.notes.slice().sort((a,b)=>{ // manuscript order
+      const ai=a.sentIndex==null?Infinity:a.sentIndex, bi=b.sentIndex==null?Infinity:b.sentIndex;
+      return ai!==bi ? ai-bi : (a.ts||0)-(b.ts||0);
+    });
     const byCh={};
     items.forEach(n=>{ const c=(n.chapter!=null?n.chapter:'—'); (byCh[c]=byCh[c]||[]).push(n); });
     let i=1;
     Object.keys(byCh).forEach(c=>{
       out+='## '+(state.chapters[c]?state.chapters[c].title:'General notes')+'\n\n';
       byCh[c].forEach(n=>{
-        out+= i+'. **['+(label[n.type]||'Note')+']** '+(n.text||'').trim()+'\n';
+        const tag = (n.type && n.type!=='general') ? '**['+(label[n.type]||'Note')+']** ' : '';
+        out+= i+'. '+tag+(n.text||'').trim()+'\n';
         if(n.quote) out+='   - Find this line: “'+n.quote+'”\n';
         if(n.type==='continuity' && n.contChapter!=null && state.chapters[n.contChapter]) out+='   - Also update this chapter to match: “'+state.chapters[n.contChapter].title+'”\n';
         out+='\n'; i++;
@@ -1688,6 +1716,7 @@
     $('#cancelNote').onclick=()=>{ closeComposer(); if(composing.wasPlaying) play(); };
     $('#micBtn').onclick=toggleMic;
     $('#veil').addEventListener('click',(e)=>{ if(e.target.id==='veil'){ closeComposer(); if(composing.wasPlaying) play(); } });
+    setupSheetDrag();
 
     // import/export
     $('#usePaste').onclick=()=>useText($('#pasteArea').value);
