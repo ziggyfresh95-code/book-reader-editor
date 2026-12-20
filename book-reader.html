@@ -37,7 +37,7 @@
     --note:#25302a; --cont:#2c2740; --cont-edge:#4a3f68;
   }
   *{box-sizing:border-box}
-  html,body{height:100%}
+  html,body{height:100%; overflow:hidden}
   body{
     margin:0; background:var(--bg); color:var(--ink);
     font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -743,8 +743,13 @@
     updateProgress();
   }
   function scrollToEl(elm){
-    if(!elm) return; const r=elm.getBoundingClientRect(); const doc=$('#doc'); const dr=doc.getBoundingClientRect();
-    if(r.top<dr.top+80 || r.bottom>dr.bottom-120){ elm.scrollIntoView({block:'center', behavior:'smooth'}); }
+    if(!elm) return; const doc=$('#doc'); if(!doc) return;
+    const r=elm.getBoundingClientRect(); const dr=doc.getBoundingClientRect();
+    // scroll ONLY the manuscript pane (never the window) so the top controls stay pinned
+    if(r.top<dr.top+80 || r.bottom>dr.bottom-120){
+      const target = doc.scrollTop + (r.top - dr.top) - (doc.clientHeight/2) + (elm.offsetHeight/2);
+      doc.scrollTo({ top: Math.max(0, target), behavior:'smooth' });
+    }
   }
   function scrollToCurrent(){ scrollToEl(document.querySelector('.sent[data-i="'+state.idx+'"]')); }
   function updateProgress(){
