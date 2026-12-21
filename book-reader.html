@@ -1235,14 +1235,55 @@
   /* ---------- dictation ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec=null;
+  // turn spoken words like "period", "question mark", "new paragraph" into real punctuation
+  function convertSpoken(s){
+    let t=' '+s+' ';
+    const map=[
+      [/\b(full stop|period)\b/gi,'.'],
+      [/\bcomma\b/gi,','],
+      [/\bquestion mark\b/gi,'?'],
+      [/\b(exclamation point|exclamation mark|exclamation)\b/gi,'!'],
+      [/\bsemicolon\b/gi,';'],
+      [/\bcolon\b/gi,':'],
+      [/\b(ellipsis|dot dot dot)\b/gi,'…'],
+      [/\b(em[- ]?dash|dash)\b/gi,'—'],
+      [/\bnew paragraph\b/gi,'\n\n'],
+      [/\b(new line|newline)\b/gi,'\n'],
+      [/\b(open paren|open parenthesis)\b/gi,'('],
+      [/\b(close paren|close parenthesis)\b/gi,')'],
+      [/\b(open quote|begin quote)\b/gi,'“'],
+      [/\b(close quote|end quote|unquote)\b/gi,'”'],
+    ];
+    map.forEach(([re,rep])=> t=t.replace(re,rep));
+    t=t.replace(/\s+([.,?!;:…)”])/g,'$1');          // no space before closing punctuation
+    t=t.replace(/([.,?!;:…])(?=[A-Za-z“(])/g,'$1 '); // one space after it
+    t=t.replace(/([(“])\s+/g,'$1');                  // no space after an opener
+    t=t.replace(/[ \t]*\n[ \t]*/g,'\n');             // trim spaces hugging line breaks
+    return t.replace(/[ \t]{2,}/g,' ').trim();
+  }
+  // capitalize the first letter and the start of each new sentence/line
+  function autoCap(t){ return t.replace(/(^|[.?!]\s+|\n\s*)([a-z])/g,(m,p,c)=>p+c.toUpperCase()); }
+  function joinDictation(a,b){
+    if(!a) return b; if(!b) return a;
+    if(/^[\n]/.test(b) || /^[.,?!;:…)”]/.test(b) || /[(“\n]$/.test(a)) return a+b;
+    return a+' '+b;
+  }
   function startMic(){
     if(!SR){ toast('Voice dictation needs Chrome or Edge. You can still type.'); return; }
     rec = new SR(); rec.lang='en-US'; rec.interimResults=true; rec.continuous=true;
     let base=$('#noteInput').value;
-    rec.onresult=(e)=>{ let interim=''; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) base+=(base && !/\s$/.test(base)?' ':'')+r[0].transcript.trim(); else interim+=r[0].transcript; } $('#noteInput').value=(base+' '+interim).trim(); };
-    rec.onerror=(e)=>{ toast('Mic error: '+e.error); stopMic(); };
+    rec.onresult=(e)=>{
+      let interim='';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i];
+        if(r.isFinal) base=joinDictation(base, convertSpoken(r[0].transcript.trim()));
+        else interim+=r[0].transcript;
+      }
+      $('#noteInput').value = autoCap((interim ? joinDictation(base, interim) : base).trim());
+    };
+    rec.onerror=(e)=>{ toast(e.error==='not-allowed' ? 'Mic blocked — allow microphone for this page.' : 'Mic error: '+e.error); stopMic(); };
     rec.onend=()=>{ if($('#micBtn').classList.contains('rec')){ try{rec.start();}catch(e){} } };
-    try{ rec.start(); $('#micBtn').classList.add('rec'); $('#micHint').textContent='Listening… tap mic to stop.'; }catch(e){}
+    try{ rec.start(); $('#micBtn').classList.add('rec'); $('#micHint').textContent='Listening… say “period”, “comma”, “question mark”, “new paragraph”. Tap mic to stop.'; }catch(e){}
   }
   function stopMic(){ if(rec){ try{rec.stop();}catch(e){} } $('#micBtn').classList.remove('rec'); $('#micHint').textContent='Tap the mic to dictate.'; }
   function toggleMic(){ $('#micBtn').classList.contains('rec') ? stopMic() : startMic(); }
