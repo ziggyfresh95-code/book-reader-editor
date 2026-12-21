@@ -326,7 +326,7 @@
       <div id="tab-notes" class="tabpanel">
         <div class="side-head">
           <b>Editorial notes</b><span class="grow"></span>
-          <button class="btn ghost small" id="copyNotes" title="Copy notes for your editing assistant">📋 Copy for AI</button>
+          <button class="btn ghost small" id="copyNotes" title="Copy your notes">📋 Copy</button>
           <button class="btn ghost small" id="exportNotes" title="Download notes as a Markdown file">Export</button>
           <button class="btn ghost small" id="clearNotes" title="Delete all notes">Clear</button>
         </div>
@@ -1340,15 +1340,34 @@
     });
     return out;
   }
+  // a clean, plain list of the author's remarks — title + chapter + note, no AI instructions
+  function notesPlain(){
+    let out=currentTitle().replace(/^\s*#{1,6}\s*/,'').trim()+'\n\n';
+    const items=state.notes.slice().sort((a,b)=>{ // manuscript order
+      const ai=a.sentIndex==null?Infinity:a.sentIndex, bi=b.sentIndex==null?Infinity:b.sentIndex;
+      return ai!==bi ? ai-bi : (a.ts||0)-(b.ts||0);
+    });
+    const byCh={};
+    items.forEach(n=>{ const c=(n.chapter!=null?n.chapter:'—'); (byCh[c]=byCh[c]||[]).push(n); });
+    Object.keys(byCh).forEach(c=>{
+      out+=(state.chapters[c]?state.chapters[c].title:'General')+'\n';
+      byCh[c].forEach(n=>{
+        out+='• '+(n.text||'').trim()+'\n';
+        if(n.quote) out+='   re: “'+n.quote+'”\n';
+      });
+      out+='\n';
+    });
+    return out.trim()+'\n';
+  }
   function exportNotesFile(){
     if(!state.notes.length){ toast('No notes to export.'); return; }
     const slug=currentTitle().replace(/[^\w]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'story';
-    download('notes-'+slug+'.md', notesMarkdown());
+    download('notes-'+slug+'.txt', notesPlain());
   }
   async function copyNotes(){
     if(!state.notes.length){ toast('No notes to copy.'); return; }
-    const text=notesMarkdown();
-    try{ await navigator.clipboard.writeText(text); toast('Notes copied — paste them to your book’s assistant.'); return; }catch(e){}
+    const text=notesPlain();
+    try{ await navigator.clipboard.writeText(text); toast('Notes copied.'); return; }catch(e){}
     const ta=el('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.focus(); ta.select();
     try{ document.execCommand('copy'); toast('Notes copied.'); }catch(_){ toast('Couldn’t copy — use Export instead.'); }
     ta.remove();
