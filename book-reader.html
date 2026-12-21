@@ -140,7 +140,8 @@
   .tabs{display:flex; border-bottom:1px solid var(--line)}
   .tab{flex:1; padding:12px; text-align:center; background:transparent; border:none; color:var(--soft); border-bottom:2px solid transparent; font-weight:550}
   .tab.active{color:var(--ink); border-bottom-color:var(--accent)}
-  .side-body{overflow:auto; padding:14px; flex:1}
+  .tabpanel{flex:1; min-height:0; display:flex; flex-direction:column}
+  .side-body{overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px; flex:1; min-height:0}
   .side-head{display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line)}
   .side-head b{font-size:14px}
 
@@ -1147,6 +1148,25 @@
   function jumpLabel(n){
     const ch = state.chapters[n.chapter]; return ch ? (ch.title.length>22?ch.title.slice(0,22)+'…':ch.title) : 'go to line';
   }
+  // the note attached to a given sentence (if any)
+  function noteForSentence(i){
+    return state.notes.find(n=> n.sentIndex!=null && i>=n.sentIndex && i<=(n.sentEnd!=null?n.sentEnd:n.sentIndex));
+  }
+  // click an underlined line → surface its note in the Notes panel, ready to edit
+  function openNoteForSentence(i){
+    const n=noteForSentence(i); if(!n) return false;
+    const side=$('#side'); if(side) side.classList.add('open'); // reveal the panel on phones
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.tab==='notes'));
+    document.querySelectorAll('.tabpanel').forEach(p=> p.style.display=(p.id==='tab-notes'?'flex':'none'));
+    editingNoteId=n.id;              // open it straight into the edit box
+    renderNotes();
+    setTimeout(()=>{
+      const list=$('#notesList'); if(!list) return;
+      const ta=list.querySelector('.note-edit'); const card=ta?ta.closest('.note'):null;
+      if(card){ const cr=card.getBoundingClientRect(), lr=list.getBoundingClientRect(); list.scrollTop += (cr.top-lr.top)-8; }
+    },50);
+    return true;
+  }
 
   /* ---------- inline editing ---------- */
   function startEdit(sentIndex){
@@ -1752,7 +1772,10 @@
       if(sel && !sel.isCollapsed) return; // a drag-selection, not a click-to-jump
       const title=e.target.closest('.chapter-title');
       if(title){ const ci=Number(title.id.replace('ch','')); if(!isNaN(ci)) goToChapter(ci); return; }
-      const s=e.target.closest('.sent'); if(!s) return; goTo(Number(s.dataset.i));
+      const s=e.target.closest('.sent'); if(!s) return;
+      const i=Number(s.dataset.i);
+      if(openNoteForSentence(i)) return; // underlined line → open its note
+      goTo(i);
     });
     // multi-sentence selection → floating action bar
     document.addEventListener('mouseup',(e)=>{ if($('#selBar').contains(e.target)) return; setTimeout(maybeShowSelBar,0); });
@@ -1814,7 +1837,7 @@
     document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
       document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active');
       document.querySelectorAll('.tabpanel').forEach(p=>p.style.display='none');
-      const panel=$('#tab-'+t.dataset.tab); if(panel) panel.style.display='block';
+      const panel=$('#tab-'+t.dataset.tab); if(panel) panel.style.display='flex';
     });
     $('#sideToggle').onclick=()=>$('#side').classList.toggle('open');
     $('#themeBtn').onclick=toggleTheme;
