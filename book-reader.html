@@ -1704,39 +1704,42 @@
       const header=el('div','lib-group','From GitHub');
       box.appendChild(header);
       if(!ghFiles.length){ box.appendChild(el('div','cast-empty','Loading… or click Refresh.')); }
-      else if(!files.length){ box.appendChild(el('div','cast-empty','No files match your filter.')); }
       else {
-        // group by repo, biggest file first (already sorted that way)
-        const byRepo={}; files.forEach(f=>{ (byRepo[f.repoFull]=byRepo[f.repoFull]||[]).push(f); });
-        const repos=Object.keys(byRepo).sort();
-        // default view: only the full compiled manuscripts; a filter or "show all" reveals everything
-        const collapse = !q && !ghShowAll;
-        const anyFull = files.some(isFullManuscript); // use the naming convention if the author has one
-        // decide what to show per repo
-        const plan=[]; let shownCount=0;
-        repos.forEach(rf=>{
-          let list=byRepo[rf]; // biggest-first
-          if(collapse){
-            const fulls=list.filter(isFullManuscript);
-            list = fulls.length ? fulls : (anyFull ? [] : list.slice(0,1)); // hide repos w/o a FULL file when others have one
-          }
-          if(list.length){ plan.push([rf,list]); shownCount+=list.length; }
-        });
-        header.textContent='From GitHub'+(collapse ? (' · '+shownCount+' full manuscript'+(shownCount!==1?'s':'')) : (' · '+files.length+' files'));
-        // toggle so she can reach plans/chapters/notes when she wants them
+        // the "show every file" toggle is always on screen once GitHub has loaded,
+        // so the hint above never points at a control the filter has hidden
         const tog=el('label','gh-showall');
         const cb=el('input'); cb.type='checkbox'; cb.checked=ghShowAll;
         cb.onchange=()=>{ ghShowAll=cb.checked; renderLibList(); };
         tog.appendChild(cb); tog.appendChild(el('span',null,' Show every file (plans, chapters, notes…)'));
         box.appendChild(tog);
-        if(collapse && !shownCount){ box.appendChild(el('div','cast-empty','No file named like a full manuscript — tick “show all” or use the filter.')); }
-        plan.forEach(([rf,list])=>{
-          box.appendChild(el('div','lib-sub', rf));
-          list.forEach(f=>{
-            const meta=(f.path.includes('/')?f.path:'·')+'  ·  '+humanSize(f.size);
-            box.appendChild(libItem(f.fileName, meta, false, ()=>loadGithubFile(f)));
+        if(!files.length){
+          box.appendChild(el('div','cast-empty', q ? ('No files match “'+q+'”. Check the spelling, or clear the filter.') : 'No files match your filter.'));
+        } else {
+          // group by repo, biggest file first (already sorted that way)
+          const byRepo={}; files.forEach(f=>{ (byRepo[f.repoFull]=byRepo[f.repoFull]||[]).push(f); });
+          const repos=Object.keys(byRepo).sort();
+          // default view: only the full compiled manuscripts; a filter or "show all" reveals everything
+          const collapse = !q && !ghShowAll;
+          const anyFull = files.some(isFullManuscript); // use the naming convention if the author has one
+          const plan=[]; let shownCount=0;
+          repos.forEach(rf=>{
+            let list=byRepo[rf]; // biggest-first
+            if(collapse){
+              const fulls=list.filter(isFullManuscript);
+              list = fulls.length ? fulls : (anyFull ? [] : list.slice(0,1)); // hide repos w/o a FULL file when others have one
+            }
+            if(list.length){ plan.push([rf,list]); shownCount+=list.length; }
           });
-        });
+          header.textContent='From GitHub'+(collapse ? (' · '+shownCount+' full manuscript'+(shownCount!==1?'s':'')) : (' · '+files.length+' files'));
+          if(collapse && !shownCount){ box.appendChild(el('div','cast-empty','No file named like a full manuscript — tick “show all” or use the filter.')); }
+          plan.forEach(([rf,list])=>{
+            box.appendChild(el('div','lib-sub', rf));
+            list.forEach(f=>{
+              const meta=(f.path.includes('/')?f.path:'·')+'  ·  '+humanSize(f.size);
+              box.appendChild(libItem(f.fileName, meta, false, ()=>loadGithubFile(f)));
+            });
+          });
+        }
       }
     }
     if(!box.children.length) box.appendChild(el('div','cast-empty','Nothing here yet — paste a story, or connect GitHub.'));
