@@ -435,7 +435,7 @@
   <div class="sheet lib">
     <div class="lib-head"><h3>📚 Library</h3><span class="grow"></span><button class="btn ghost small" id="libClose">Close</button></div>
     <div id="libConnect"></div>
-    <input id="libFilter" class="lib-filter" placeholder="Filter by title or repo…" autocomplete="off" style="display:none">
+    <input id="libFilter" class="lib-filter" placeholder="Filter — e.g. mafia 18-desmond" autocomplete="off" style="display:none">
     <div id="libStatus" class="hint"></div>
     <div id="libList" class="lib-list"></div>
     <div class="lib-foot">
@@ -1700,7 +1700,14 @@
     }
     // From GitHub
     if(state.cfg.githubToken){
-      const files=ghFiles.filter(f=> !q || f.fileName.toLowerCase().includes(q) || f.repoFull.toLowerCase().includes(q));
+      // each space-separated word must match somewhere in repo + folder + filename,
+      // so "mafia 18-desmond" narrows to that file in that repo
+      const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+      const files=ghFiles.filter(f=>{
+        if(!terms.length) return true;
+        const hay=(f.repoFull+' '+f.path).toLowerCase();
+        return terms.every(t=> hay.includes(t));
+      });
       const header=el('div','lib-group','From GitHub');
       box.appendChild(header);
       if(!ghFiles.length){ box.appendChild(el('div','cast-empty','Loading… or click Refresh.')); }
