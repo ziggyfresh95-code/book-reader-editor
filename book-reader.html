@@ -1454,6 +1454,14 @@
     let top=r.top - bh - 8; if(top<8) top=r.bottom+8;
     bar.style.left=left+'px'; bar.style.top=top+'px';
   }
+  // double-click a line → select that whole sentence and pop the action card
+  function selectSentenceBar(i){
+    const sp=document.querySelector('.sent[data-i="'+i+'"]'); if(!sp) return;
+    const sel=window.getSelection(); if(!sel) return;
+    const range=document.createRange(); range.selectNodeContents(sp);
+    sel.removeAllRanges(); sel.addRange(range);
+    maybeShowSelBar();
+  }
 
   let editing={a:null,b:null};
   function openEdit(a,b){
@@ -1804,7 +1812,7 @@
     $('#editSave').onclick=saveEdit;
     $('#editVeil').addEventListener('click',(e)=>{ if(e.target.id==='editVeil') closeEdit(); });
     $('#composerAi').onclick=composerAI;
-    $('#docInner').addEventListener('dblclick',(e)=>{ const s=e.target.closest('.sent'); if(!s) return; startEdit(Number(s.dataset.i)); });
+    $('#docInner').addEventListener('dblclick',(e)=>{ const s=e.target.closest('.sent'); if(!s) return; e.preventDefault(); selectSentenceBar(Number(s.dataset.i)); });
     // long-press / right-click a sentence to note it
     $('#docInner').addEventListener('contextmenu',(e)=>{ const s=e.target.closest('.sent'); if(!s) return; e.preventDefault(); openComposer(Number(s.dataset.i)); });
 
