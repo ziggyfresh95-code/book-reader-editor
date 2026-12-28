@@ -1893,7 +1893,12 @@
   // resume: scroll back to where the reader left off
   if(state.idx>0){ setTimeout(()=>{ try{ scrollToCurrent(); }catch(e){} }, 150); }
   // install-as-an-app support (works when served over https, e.g. GitHub Pages)
-  if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+  if('serviceWorker' in navigator && location.protocol==='https:'){
+    // when a newer app version takes control, reload once so the latest is shown
+    let swReloaded=false;
+    navigator.serviceWorker.addEventListener('controllerchange', ()=>{ if(swReloaded) return; swReloaded=true; location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(reg=>{ try{ reg.update(); }catch(e){} }).catch(()=>{});
+  }
 })();
 </script>
 </body>

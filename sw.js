@@ -1,6 +1,7 @@
-// Minimal offline cache for the app shell. Stories still load from GitHub (needs internet);
-// pasted stories and the app itself work offline once cached.
-const CACHE = 'book-reader-v1';
+// App-shell cache. Network-FIRST so the phone always gets the newest app when it
+// has internet, and still works offline from the last cached copy. Stories load
+// from GitHub (needs internet); pasted stories and the app work offline once cached.
+const CACHE = 'book-reader-v3';
 const SHELL = ['book-reader.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -11,14 +12,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  // never cache GitHub/Anthropic API calls
+  // never touch GitHub / Anthropic API calls
   if (url.hostname.endsWith('github.com') || url.hostname.endsWith('githubusercontent.com') || url.hostname.endsWith('anthropic.com')) return;
   if (url.origin !== location.origin) return;
+  // network-first: fetch fresh, update the cache, fall back to cache when offline
   e.respondWith(
-    caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+    fetch(e.request).then(res => {
       const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(()=>{});
+      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return res;
-    }).catch(() => caches.match('book-reader.html')))
+    }).catch(() => caches.match(e.request).then(hit => hit || caches.match('book-reader.html')))
   );
 });
